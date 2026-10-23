@@ -1,7 +1,7 @@
 """Phase 3 ADDENDUM: close the four causal gaps in the repair story.
 
-Written against the supervisor's Deep_Review_Phase3.md. The design is theirs;
-the implementation differs from the script shipped with that review in four
+Written against Deep_Review_Phase3.md, an AI-assisted review of Phase 3. The design
+comes from it; the implementation differs from the script shipped with that review in four
 places where the shipped version would not have tested what it claimed:
 
   * Condition D ("no-latency arm") set fix_ts on POSITIVES only. In

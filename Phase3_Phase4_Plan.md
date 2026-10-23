@@ -202,7 +202,7 @@ chapter.
 
 ## Phase 3 addendum — run `35306571919`, commit `3d1a6f1`
 
-Four causal conditions from the supervisor's `Deep_Review_Phase3.md`, plus a
+Four causal conditions from `Deep_Review_Phase3.md` (an AI-assisted review of Phase 3), plus a
 pre-declared equivalence test. **Two of the three headline Phase 3 conclusions
 are changed by it.** Implementation notes and the four corrections made to the
 shipped script are in the module docstring of `experiments/run_phase3_addendum.py`.
@@ -229,7 +229,7 @@ measured. Nothing is inconsistent; the effect is simply proportional to volume.
 **What survives and what does not.** "SZZ's false positives are what cost the
 learner performance, because there are eight times more of them" — supported.
 "A false positive is individually more harmful than a false negative" — **not
-supported**, and it must not be written. The supervisor's §1.1 was right that a
+supported**, and it must not be written. The AI-assisted review's §1.1 was right that a
 flag is not a control.
 
 ### C. Delivery ceiling — the FN null is about content, not scheduling
@@ -273,7 +273,7 @@ Slopes are ~50% steeper without latency and the profiles separate ~40% more
 widely. Mean `mcc_avg` at the lowest dose is 0.0995 with no latency against
 0.0596 uniform and 0.0525 real. **Verification latency both lowers the ceiling
 and flattens the response to label quality** — the masking premise holds. The
-supervisor registered this prediction in §1.3 and it was confirmed.
+AI-assisted review registered this prediction in §1.3 and it was confirmed.
 
 ### The mechanism figure
 
