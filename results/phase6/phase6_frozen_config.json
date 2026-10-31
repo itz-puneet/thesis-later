@@ -1,0 +1,13 @@
+{
+  "damp_scope": "all",
+  "use_rescue": true,
+  "lambda_cap": 20.0,
+  "config": "all|rescue=True|cap=20.0",
+  "held_out_projects": [
+    "commons-scxml",
+    "opennlp",
+    "commons-math"
+  ],
+  "n_eligible": 12,
+  "n_candidates": 12
+}

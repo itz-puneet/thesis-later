@@ -27,6 +27,10 @@ results/phase4/*
 !results/phase5/
 results/phase5/*
 !results/phase5/*.csv
+!results/phase6/
+results/phase6/*
+!results/phase6/*.csv
+!results/phase6/*.json
 !results/phase5/*.json
 !results/replication/
 results/replication/*
