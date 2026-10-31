@@ -42,13 +42,23 @@ REGISTERED TESTS (18 reporting projects, mcc_avg, Holm over the whole family)
   All but ND are project-paired Wilcoxon tests with Hodges-Lehmann estimates
   and bootstrap intervals. gmean_avg and terminal mcc are recorded as secondary.
 
+ABLATION (added after the test stage, exploratory)
+  Which components produce the gain of NA(new)? This was written after the
+  registered tests were seen, so nothing here confirms anything. The 12 models
+  cross damping (off, boost, all), rescue (off, on) and the cap (none, 20) on
+  the 18 reporting projects. Each component is compared by removing it from
+  NA(new) and by adding it alone to ORB, pooled over the six SZZ variants and
+  on label_oracle, with Holm over all these comparisons.
+
 Outputs (results/phase6/): phase6_tuning.csv, phase6_tuning_summary.csv,
-phase6_frozen_config.json, phase6_results.csv, phase6_tests.csv
+phase6_frozen_config.json, phase6_results.csv, phase6_tests.csv,
+phase6_ablation.csv, phase6_ablation_tests.csv
 
 Usage:
   python -m experiments.run_phase6_improved_orb tune --fast
   python -m experiments.run_phase6_improved_orb tune
   python -m experiments.run_phase6_improved_orb test
+  python -m experiments.run_phase6_improved_orb ablation
 """
 from __future__ import annotations
 
@@ -240,9 +250,75 @@ def test(fast: bool) -> None:
     print(res.groupby(["condition", "model"])[["mcc_avg", "gmean_avg"]].mean().round(4).to_string())
 
 
+def ablation_cfg(damp: str, rescue: bool, cap: float | None) -> dict:
+    return dict(use_damp=damp != "off", damp_scope="boost" if damp == "off" else damp,
+                use_rescue=rescue, lambda_cap=cap)
+
+
+def ablation_name(damp: str, rescue: bool, cap: float | None) -> str:
+    return f"damp={damp}|rescue={rescue}|cap={cap}"
+
+
+def analyse_ablation(res: pd.DataFrame) -> pd.DataFrame:
+    szz = [v for v in SZZ_VARIANTS if v in set(res.condition)]
+    per = res.groupby(["project", "condition", "model"])["mcc_avg"].mean().unstack()
+    views = {"szz": per.loc[(slice(None), szz), :].groupby("project").mean(),
+             "oracle": per.xs("oracle", level="condition")}
+    new = ablation_name("all", True, 20.0)
+    orb = ablation_name("off", False, None)
+    pairs = [("remove_rescue", new, ablation_name("all", False, 20.0)),
+             ("remove_cap", new, ablation_name("all", True, None)),
+             ("all_to_boost", new, ablation_name("boost", True, 20.0)),
+             ("remove_damping", new, ablation_name("off", True, 20.0)),
+             ("add_rescue_to_ORB", ablation_name("off", True, None), orb),
+             ("add_cap_to_ORB", ablation_name("off", False, 20.0), orb),
+             ("add_boost_damping_to_ORB", ablation_name("boost", False, None), orb),
+             ("add_all_damping_to_ORB", ablation_name("all", False, None), orb)]
+    rows = []
+    for view, frame in views.items():
+        for tag, a, b in pairs:
+            e = paired_effect(frame[a].to_numpy(), frame[b].to_numpy())
+            rows.append(dict(view=view, comparison=tag, model_a=a, model_b=b, n_projects=len(frame),
+                             mean_a=float(frame[a].mean()), mean_b=float(frame[b].mean()),
+                             hodges_lehmann=e["hodges_lehmann"], ci_low=e["ci_low"], ci_high=e["ci_high"],
+                             rank_biserial=e["rank_biserial"],
+                             n_favouring_a=int((frame[a] > frame[b]).sum()), p=e["p_value"]))
+    out = pd.DataFrame(rows)
+    out["p_holm"] = _holm(out["p"].to_numpy())
+    return out
+
+
+def ablation(fast: bool) -> None:
+    df_all = load_or_build_dataset()
+    projects = [p for p in get_all_projects(df_all) if p not in HELD_OUT_PROJECTS]
+    assert len(projects) == 18, projects
+    seeds = RANDOM_SEEDS[:1] if fast else RANDOM_SEEDS
+    if fast:
+        projects = projects[:2]
+    grid = list(itertools.product(("off", "boost", "all"), (False, True), (None, 20.0)))
+    rows = []
+    for project in projects:
+        print(f">>> {project}", flush=True)
+        dfp = get_project_dataset(project, df_all)
+        for (cond, label_col, ftcol), seed in itertools.product(conditions(), seeds):
+            for d, r, c in grid:
+                model = (ORB(seed=seed, **ORB_CONFIG) if (d, r, c) == ("off", False, None)
+                         else NoiseAwareORB(seed=seed, **ablation_cfg(d, r, c), **ORB_CONFIG))
+                rows.append(dict(project=project, seed=seed, condition=cond,
+                                 model=ablation_name(d, r, c),
+                                 **run_one(model, dfp, label_col, ftcol)))
+        pd.DataFrame(rows).to_csv(OUT / "phase6_ablation.csv", index=False)
+    if fast:
+        print("--fast: pipeline check only, no tests computed")
+        return
+    tests = analyse_ablation(pd.DataFrame(rows))
+    tests.to_csv(OUT / "phase6_ablation_tests.csv", index=False)
+    print(tests.drop(columns=["model_a", "model_b"]).round(4).to_string(index=False))
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["tune", "test"])
+    ap.add_argument("stage", choices=["tune", "test", "ablation"])
     ap.add_argument("--fast", action="store_true")
     a = ap.parse_args()
-    (tune if a.stage == "tune" else test)(a.fast)
+    {"tune": tune, "test": test, "ablation": ablation}[a.stage](a.fast)
