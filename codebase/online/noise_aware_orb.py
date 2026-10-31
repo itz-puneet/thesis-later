@@ -49,6 +49,8 @@ class NoiseAwareORB(ORB):
                  lc_cap: float = 2.0,
                  use_agreement_check: bool = False,
                  agreement_penalty: float = 0.3,
+                 damp_scope: str = "boost",     # "boost" or "all" -- see learn_one
+                 lambda_cap: float | None = None,
                  **kwargs):
         super().__init__(*args, **kwargs)
         self.win = {0: deque(maxlen=confidence_window),
@@ -64,6 +66,10 @@ class NoiseAwareORB(ORB):
         self.lc_cap = lc_cap
         self.use_agree = use_agreement_check
         self.agree_penalty = agreement_penalty
+        if damp_scope not in ("boost", "all"):
+            raise ValueError("damp_scope must be 'boost' or 'all'")
+        self.damp_scope = damp_scope
+        self.lambda_cap = lambda_cap
         self.na_trace: list[dict] = []
 
     # ---- streaming class self-confidence thresholds ---------------------
@@ -130,7 +136,16 @@ class NoiseAwareORB(ORB):
         # behaviour for suspicious ones)
         self.rate1 = self.decay * self.rate1 + (1 - self.decay) * (y_eff == 1)
         boost = max(self._boost(y_eff), 1.0)
-        lam = self._lambda(y_eff) * (1.0 + (boost - 1.0) * c)
+        # damp_scope="boost" keeps the plain OOB oversampling of a suspicious
+        # label. "all" scales the whole amplification, so at low confidence the
+        # label is trained about once. Phase 3 measured the oversampling rate
+        # itself as the amplifier, and it is largest when positives are scarce.
+        if self.damp_scope == "all":
+            lam = 1.0 + (self._lambda(y_eff) * boost - 1.0) * c
+        else:
+            lam = self._lambda(y_eff) * (1.0 + (boost - 1.0) * c)
+        if self.lambda_cap is not None:
+            lam = min(lam, self.lambda_cap)
 
         self.na_trace.append(dict(y=int(y), y_eff=int(y_eff), rescued=rescued,
                                   conf=float(c), boost=float(boost),
