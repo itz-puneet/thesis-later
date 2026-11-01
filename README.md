@@ -2,6 +2,27 @@
 
 This repository contains the experimental pipeline and empirical artifacts for the thesis investigating the downstream impact of SZZ heuristic label noise in Just-In-Time Software Defect Prediction (JIT-SDP).
 
+## How the work is organised
+
+The thesis work runs in four stages. Each stage has a report and slides under `MTP n/`. The code and the full thesis use phase numbers.
+
+| Stage | Folder | Question | Phases | Thesis chapter | Experiments | Results |
+|---|---|---|---|---|---|---|
+| First | `MTP 1/` | Survey, objectives, dataset, proposed methodology | | 1 to 3 | | |
+| Second | `MTP 2/` | RQ1: label quality. RQ2: impact on models | 1, 2 | 4, 5 | `evaluate_confusion_matrix.py`, `run_phase1_oracle.py`, `run_phase2_impact.py` | `results/phase1/`, `phase1_raw/`, `phase2/` |
+| Third | `MTP 3/` | RQ3: mechanism of the noise effect | 3 | 6 | `run_phase3_noise.py`, `run_phase3_addendum.py` | `results/phase3/` |
+| Fourth | `MTP 4/` | RQ4: noise-aware online learner | 4, 5, 6 | 7 | `run_phase4_tuning.py`, `run_phase4_na_orb.py`, `run_phase5_damping.py`, `run_phase6_improved_orb.py`, `phase6_diagnostics.py` | `results/phase4/`, `phase5/`, `phase6/` |
+
+| To find | Look in |
+|---|---|
+| Stage reports and slides | `MTP n/report/`, `MTP n/presentation/` |
+| The full thesis | `chapters/` (edit these), `tex/` and `Thesis_Draft.pdf` (generated), `thesis_main.tex` |
+| Slide generator and diagrams | `scripts/presentation/` |
+| Models and evaluation | `codebase/` |
+| Experiments and how they run on CI | `experiments/`, `.github/workflows/` |
+| Result tables and figures | `results/`, `reports/figures/` |
+| Plans, audits and reviews from earlier in the work | `docs/` |
+
 ---
 
 ## Environment Setup
@@ -199,25 +220,37 @@ Regenerates the eight result figures from the committed CSVs (no experiment re-r
 python scripts/make_figures.py
 ```
 *Outputs: `reports/figures/f1..f8*.png`. The written report is
-`Phase1_Phase2_Master_Results.md`, which embeds these figures.*
+`docs/Phase1_Phase2_Master_Results.md`, which embeds these figures.*
+
+---
+
+### Steps for Phases 3 to 6
+These run on GitHub Actions through the workflows in `.github/workflows/`, each behind the label-consistency gate. Phase 6 runs in order:
+```bash
+python -m experiments.run_phase6_improved_orb tune
+python -m experiments.run_phase6_improved_orb test
+python -m experiments.run_phase6_improved_orb ablation
+python -m experiments.phase6_diagnostics
+```
 
 ---
 
 ## Project Structure & Documentation
 
-**Results and analysis (current):**
-- `Phase1_Phase2_Master_Results.md`: **single source of truth** — every Phase 1 and Phase 2 number, with the eight figures.
-- `Phase2_Audit_Findings_and_Remediation_Plan.md`: pipeline audit, what was fixed and how, what remains open.
-- `Phase3_Phase4_Plan.md`: ordered execution plan for Phases 3 and 4, with exit criteria per step.
+**Results and analysis:**
+- `docs/Phase1_Phase2_Master_Results.md`: every Phase 1 and Phase 2 number, with the eight figures.
+- `docs/Phase2_Audit_Findings_and_Remediation_Plan.md`: pipeline audit, what was fixed and how, what remains open.
+- `docs/Phase3_Phase4_Plan.md`: execution plan for Phases 3 and 4, with exit criteria per step. It predates the results.
+- `docs/phase3_review/`: the review of Phase 3 and the files written for it. `experiments/run_phase3_addendum.py` is the version that was run.
 
 **Planning and reference:**
-- `02_Thesis_Outline.md`: Structure and chapter outline of the thesis.
+- `docs/02_Thesis_Outline.md`: early outline of the thesis. `chapters/` is the current structure.
 - `codebase/`:
   - `config.py`: Global constants, paths, and hyperparameters.
   - `data/loader.py`: Unified dataset loading and schema formatting.
   - `models/baselines.py`: `LApredict` and SMOTE/threshold-tuned `JITLine`.
   - `online/orb.py`: Oversampling Rate Boosting (ORB) online learner.
-  - `online/noise_aware_orb.py`: Phase 4 Noise-Aware ORB (damp / rescue / capped loss correction).
+  - `online/noise_aware_orb.py`: Noise-Aware ORB for Phases 4 to 6 (damping, rescue, cap on the oversampling rate, false-positive filter).
   - `noise/injection.py`: symmetric and asymmetric label-noise injection, `fix_ts` imputation.
   - `evaluation/regimes.py`: Naive $k$-fold, chronological split, and prequential streaming latency.
   - `evaluation/metrics.py`: MCC, G-mean, Prequential Tracker, Wilcoxon & Cliff's $\delta$.

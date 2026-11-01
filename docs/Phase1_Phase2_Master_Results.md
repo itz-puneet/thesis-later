@@ -100,7 +100,7 @@ Every SZZ variant scored against the LLTC4J-derived oracle over an identical 27,
 | RSZZ | 0.2318 | 0.2997 | 0.2615 | 0.0927 | 0.7003 | 0.1846 | 0.1828 | 699 | 2,316 | 1,633 | 22,671 |
 | RASZZ | 0.1840 | 0.4383 | 0.2592 | 0.1813 | 0.5617 | 0.1784 | 0.1580 | 1,022 | 4,531 | 1,310 | 20,456 |
 
-![Phase 1 noise profile](reports/figures/f1_phase1_noise.png)
+![Phase 1 noise profile](../reports/figures/f1_phase1_noise.png)
 
 **Two findings:**
 
@@ -177,7 +177,7 @@ Mean MCC over 21 projects × 10 seeds. **Oracle-scored** = measured against the 
 
 ## 3. The inflation ladder
 
-![Inflation ladder](reports/figures/f2_inflation_ladder.png)
+![Inflation ladder](../reports/figures/f2_inflation_ladder.png)
 
 | Step | Configuration | MCC | What was removed |
 |---|---|---|---|
@@ -221,7 +221,7 @@ Random k-fold vs chronological split, paired by project. **m = 14** — all seve
 
 Self-scored vs oracle-scored MCC, paired by project, **per model** (pooling the two models would treat them as independent observations on the same project — they are not). m = 36 terminal + 6 time-averaged.
 
-![Self-deception gap](reports/figures/f3_self_deception.png)
+![Self-deception gap](../reports/figures/f3_self_deception.png)
 
 ### Naive k-fold — the headline rows
 
@@ -250,7 +250,7 @@ Self-scored vs oracle-scored MCC, paired by project, **per model** (pooling the 
 
 ORB oracle-trained vs each SZZ-trained variant, prequential + real latency, oracle-scored. m = 6 per estimator.
 
-![Label source gap](reports/figures/f4_label_source.png)
+![Label source gap](../reports/figures/f4_label_source.png)
 
 ### Primary: time-averaged prequential MCC
 
@@ -280,7 +280,7 @@ Five of six significant; **BSZZ is not** — the single comparison on which the 
 
 ### Why the estimators disagree on BSZZ — and why time-averaged is primary
 
-![Estimator comparison](reports/figures/f7_estimators.png)
+![Estimator comparison](../reports/figures/f7_estimators.png)
 
 The terminal fading value is the confusion matrix at end of stream. With `fading = 0.99` the weights sum to ≈ 100 commits, so it summarises roughly the **last hundred commits** of each project — about 8 positives. The time-averaged value is the mean of the metric's whole trajectory. Neither summary is canonical: MCC is not a decomposable loss, so Gama et al.'s prequential-with-fading construction does not extend to it, and of the two the terminal value is the closer analogue. The preference is empirical.
 
@@ -318,7 +318,7 @@ Any difference between them mixes all three. The effects also run in *opposite* 
 
 The window mismatch alone is enough to flip the sign. Re-scoring the identical old contrast on a matched window turns **+0.0093 into −0.0222**.
 
-![Confounded ladder and the full 2×2 that fixes it](reports/figures/f5_decomposition.png)
+![Confounded ladder and the full 2×2 that fixes it](../reports/figures/f5_decomposition.png)
 
 ### 7.2 The full 2x2 that does identify them
 
@@ -373,7 +373,7 @@ Warm-up skip raises oracle MCC monotonically (0.097 -> 0.106 at fading 0.90), co
 
 ## 8. Verification latency and the deliverability confound
 
-![Latency distribution](reports/figures/f6_latency.png)
+![Latency distribution](../reports/figures/f6_latency.png)
 
 | Statistic | Value |
 |---|---|
@@ -432,13 +432,13 @@ What would resolve it: JIT-Defects4J's own fix→inducing linkage, if it can be 
 
 ## 9. Per-project characteristics
 
-![JITLine anomaly](reports/figures/f8_jitline_anomaly.png)
+![JITLine anomaly](../reports/figures/f8_jitline_anomaly.png)
 
 **The JITLine anomaly:** BSZZ-trained JITLine (0.1324) beats oracle-trained (0.1016) in **15 of 21 projects** under chronological evaluation.
 
 **The effect is real and project-specific, but unexplained.** It is not seed noise: **97.7%** of the between-project variance in the gap is real, and **16 of 21** projects have a gap more than 2 SE from zero. But no project characteristic predicts which projects those are.
 
-![What predicts the anomaly](reports/figures/f9_anomaly_predictors.png)
+![What predicts the anomaly](../reports/figures/f9_anomaly_predictors.png)
 
 | Predictor | Spearman ρ with gap | p |
 |---|---|---|
