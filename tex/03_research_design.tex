@@ -1,6 +1,6 @@
 \chapter{Chapter 3 --- Research Design}\label{chapter-3-research-design}
 
-This chapter states the design of the study as a whole: how the five
+This chapter states the design of the study as a whole: how the six
 phases fit together, what data they run on, how the SZZ variants were
 produced, what is measured and with what statistical protocol, and which
 validity threats were anticipated in advance rather than discovered
@@ -60,6 +60,10 @@ are data dependencies rather than narrative ones.
   analysis surfaced, and tests it on the noise-injection grid --- data
   generated \emph{after} the registration was committed, so the
   hypothesis is not tested on the sample that produced it.
+\item
+  \textbf{Phase 6} combines the components that the earlier phases left
+  unused, selects one configuration on the held-out projects, and tests
+  it on the reporting projects.
 \end{itemize}
 
 \textbf{The dependencies between phases are genuine and were exercised
@@ -342,8 +346,10 @@ each first run. Phase 4's registration was revised once, after Phase 3
 refuted the hypothesis it was built on and while Phase 4 still had zero
 results --- the only point at which revision is legitimate. Phase 5's
 registration is separate, and was deliberately aimed at data that did
-not exist when it was written. Chapter 7 \S{}7.1 and \S{}7.5 give the full
-accounts.
+not exist when it was written. Phase 6's selection rule and tests were
+also committed before its runs, but its test projects had been seen in
+the earlier phases, so it is weaker evidence. Chapter 7 \S{}7.1, \S{}7.5 and
+\S{}7.6 give the full accounts.
 
 \section{3.5 Threats to validity, framed in
 advance}\label{threats-to-validity-framed-in-advance}
@@ -419,6 +425,9 @@ traces \\
 tests \\
 7 & \texttt{experiments/run\_phase5\_damping.py} & Phase 5 registration
 and its five registered tests \\
+7 & \texttt{experiments/run\_phase6\_improved\_orb.py},
+\texttt{phase6\_diagnostics.py} & Phase 6 frozen configuration,
+registered tests, ablation, diagnostics \\
 Appendix & \texttt{experiments/run\_robustness\_checks.py} & project
 table, floor sensitivity, mechanism test \\
 \end{longtable}

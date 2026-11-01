@@ -9,7 +9,7 @@ noise cost a just-in-time defect prediction model? The question presumes
 that the cost is the interesting quantity, and that measuring it would
 tell the field how much to invest in better labels.
 
-The five phases answered that question --- under realistic streaming
+The phases answered that question --- under realistic streaming
 evaluation, training on SZZ rather than the reference costs between
 0.034 and 0.064 MCC against a deployable baseline near 0.097 --- and in
 answering it exposed a larger one. \textbf{Most of what the field
@@ -57,17 +57,25 @@ knowing which labels are wrong} --- a confidence signal cannot separate
 labels are too scarce under latency for that confusion to be cheap.
 
 \textbf{A second pre-registration that confirmed an effect and refuted
-its explanation.} Phase 5 registered confidence damping and tested it on
-the noise-injection grid, data generated after the registration was
-committed. Damping beat both the baseline and the filter --- and a
-control showed the benefit is entirely the \textbf{absence of
-oversampling-rate boosting}, with damping adding nothing over plain
-online bagging in any noise profile while plain online bagging beats the
-boosted learner in \textbf{18 of 18 projects}. This is independent
-confirmation, by intervention, of the amplification mechanism Chapter 6
-established by measurement, and it yields the thesis's one actionable
-recommendation: \textbf{under SZZ-derived labels, do not boost the
-oversampling rate on prediction bias.}
+its explanation on injected noise.} Phase 5 registered confidence
+damping and tested it on the noise-injection grid. Damping beat both the
+baseline and the filter, and a control showed that plain online bagging,
+which has no boost, does equally well there and beats the boosted
+learner in \textbf{18 of 18 projects}. On real SZZ labels the same
+contrasts differ: removing the boost has no significant effect, and
+damping beats online bagging on B-SZZ. Results on injected noise
+therefore do not transfer directly to real SZZ noise.
+
+\textbf{An improved online learner, tuned on held-out projects and then
+tested.} Phase 6 combines confidence damping, rescue and a cap on the
+oversampling rate. It beats ORB by +0.038 MCC pooled over the six SZZ
+variants (17 of 18 projects, Holm 0.0001) and on each variant, beats
+damping (+0.020) and online bagging (+0.037), and is non-inferior on
+reference labels. An exploratory ablation attributes the gain mainly to
+damping and rescue. The model also gains on clean labels, so much of the
+gain is not specific to noise; it remains weak in absolute terms, with a
+precision of about 0.12; and its test projects had been seen in the
+earlier phases.
 
 \textbf{A reproducibility apparatus.} The full pipeline runs on a
 continuous-integration runner from two small committed files, gated by
@@ -88,7 +96,9 @@ repositories and excludes deletion-introduced defects by construction.
 At \emph{n} = 21, effects below roughly 0.04 MCC are unresolvable, which
 leaves the latency decomposition unresolved rather than null. The
 mechanism identified in Phase 3 is specific to learners whose
-oversampling responds to observed class rate.
+oversampling responds to observed class rate. The Phase 6 model was
+tested on projects that had been seen earlier, because no unseen project
+with reference labels is available.
 
 \section{9.4 Future work}\label{future-work}
 
@@ -106,24 +116,23 @@ entire project history. The two are not comparable without reconciling
 the denominator, and the difference is large enough to look like a
 contradiction.
 
-\textbf{Resolve the rescue anomaly.} Phase 4's mechanism probe was
-refuted: adding model-confident defect labels helps, while restoring
-genuinely missing ones does not. The obvious reconciliation --- that the
-benefit comes from label supply rather than accuracy --- was tested and
-failed (\ensuremath{\rho} = +0.357, \emph{p} = 0.385). This is the sharpest open
-question the thesis leaves, and it is well posed: two interventions that
-both increase positive-label supply have opposite effects, and no
-current account explains why.
+\textbf{Test the Phase 6 model on unseen projects.} This is the most
+important next step. It needs projects with reference labels that were
+not used here, or line-level validation of a new sample.
 
-\textbf{Test the boost--noise interaction directly.} Phase 5 shows that
-removing the prediction-bias boost helps under injected noise, and Phase
-4 shows the same contrast is small and non-significant on clean labels
-(+0.0050, \emph{p} = 0.47). That pattern is what the amplification
-account predicts, but the interaction was never formally tested. A
-single factorial --- boost on/off crossed with labels clean/noisy ---
-would settle whether the boost is specifically harmful under noise or
-mildly harmful in general, and it is the cheapest experiment this thesis
-leaves undone.
+\textbf{Resolve the rescue anomaly.} Rescue helps although about seven
+in eight rescued commits are clean according to the reference, while
+restoring genuinely missing defects does nothing. A supply-based account
+was tested and failed (\ensuremath{\rho} = +0.357, \emph{p} = 0.385). A candidate that
+has not been tested is that rescue raises the observed positive rate and
+so lowers the oversampling applied to all positive labels. This can be
+tested directly by holding that rate fixed while rescue is active.
+
+\textbf{Explain why injected and real noise differ.} Removing the boost
+helps under injected noise and has no significant effect on real SZZ
+labels, where damping keeps a significant advantage on B-SZZ. The
+cheapest experiment is a factorial of boost on or off crossed with
+clean, randomly flipped and real labels, at matched error rates.
 
 \textbf{Explain why damping fails where the positive stream is entirely
 wrong.} Phase 5's registered mechanism test was refuted in the opposite
@@ -166,36 +175,27 @@ reported signal --- is quantified here, bounded by confidence intervals,
 corrected for multiple comparisons, stable across every analytical
 choice tested, and reproducible from a single commit hash.
 
-The later phases asked the obvious follow-up --- \emph{so fix it} ---
-and returned something more useful than a working method. The damage is
-done by the sheer volume of false positives SZZ invents, not by the
-defects it misses; the missing defects are provably worth nothing to
-recover. But a learner cannot act on that knowledge, because it cannot
-tell a wrong label from an unlearned pattern, and verification latency
-leaves it too few defect labels to risk discarding any.
+The later phases asked the obvious follow-up, \emph{so fix it}. The
+damage on real SZZ labels comes mainly from the volume of false
+positives, not from the defects SZZ misses. A learner cannot act on that
+directly, because it cannot tell a wrong label from an unlearned
+pattern, and a filter built to do so was not demonstrated to work.
 
-That is a negative result, pre-registered as such, and it is reported at
-full strength rather than reframed. It locates the difficulty precisely:
-\textbf{the problem is not that nobody has built the right defence, but
-that the information required to build one is not available to a learner
-at training time.}
+It turned out that the learner does not have to tell them apart. A model
+that reduces the amplification of doubtful labels and adds low-weight
+positives from its own confident predictions beats ORB on all six
+variants, and also beats damping and online bagging. It does this
+without identifying the wrong labels, for reasons that are only partly
+understood, and it improves on clean labels as well. It is still weak in
+absolute terms, and it has yet to be tested on projects unseen by this
+work.
 
-And then the last phase found that the defence was never the point.
-Confidence damping was registered, confirmed against both the baseline
-and the filter, and then explained away by a control: the benefit was
-not damping but the \textbf{absence of oversampling-rate boosting}.
-Plain online bagging --- carrying no noise-awareness at all --- matched
-every noise-aware variant and beat the boosted learner in eighteen
-projects out of eighteen. The mechanism Chapter 6 identified by
-measuring the oversampling rate was confirmed by removing it.
-
-So the field is returned to where the thesis began with two instructions
-rather than one. \textbf{Improving the labels is worth more than
-improving the learner} --- that much survives every phase. But before
-either, there is something cheaper: \textbf{stop amplifying labels you
-have no reason to trust.} Imbalance correction and label noise interact,
-the standard remedy for the first makes the second worse, and switching
-it off costs nothing.
+So the thesis ends with two instructions. \textbf{Measure honestly
+first}, since that is where most of the reported signal goes.
+\textbf{Then improve both the labels and the way the learner uses them}:
+under this model reference labels are still better than any SZZ source,
+and on B-SZZ labels the choice of learner matters about as much as
+moving ORB to reference labels.
 
 That the thesis arrived there by refuting two of its own registered
 hypotheses, rather than by confirming a design it set out with, is not

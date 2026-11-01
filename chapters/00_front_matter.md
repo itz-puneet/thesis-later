@@ -16,11 +16,11 @@ This thesis separates four quantities across 21 Apache Java projects and 27,319 
 
 **Mechanism.** A controlled repair experiment shows that removing SZZ's false positives recovers **+0.040 MCC** while restoring its false negatives is statistically *equivalent to no repair*. An error-matched control establishes this as an effect of error **volume**, not per-label severity. The mechanism is measured: the online learner's oversampling rate is a near-perfect inverse of delivered defect-label supply (ρ = −1.000), so the machinery that corrects class imbalance is the machinery that amplifies wrong labels.
 
-**Mitigation.** Two pre-registered experiments. A train-time false-positive filter passes its non-degradation gate but no confirmatory test survives correction; the gap between the oracle-assisted repair (+0.040) and its deployable approximation (+0.017) is the price of not knowing which labels are wrong, since a confidence signal cannot separate a wrong label from an unlearned pattern. A second registration then confirms that confidence damping beats both baseline and filter — and a control shows the entire benefit is the **absence of oversampling-rate boosting** rather than any defence: plain online bagging matches every noise-aware variant tested and beats the boosted learner in **18 of 18 projects** under false-positive-heavy noise.
+**Mitigation.** A train-time false-positive filter passes its non-degradation gate but no confirmatory test survives correction, since a confidence signal cannot separate a wrong label from an unlearned pattern. Confidence damping beats baseline and filter on injected noise, where plain online bagging does equally well; on real SZZ labels removing the boost has no significant effect. A further model combines damping, rescue and a cap on the oversampling rate. Tuned on held-out projects, it beats the baseline by **+0.038 MCC** pooled over the six variants (**17 of 18 projects**, corrected *p* = 0.0001) and on each variant, and also beats damping and online bagging.
 
-This is independent confirmation, by intervention, of the amplification mechanism established by measurement, and it yields the thesis's one actionable recommendation. **Imbalance correction and label noise interact, and the standard remedy for the first makes the second worse:** under SZZ-derived labels, do not boost the oversampling rate on prediction bias.
+Much of this gain also appears on clean labels, so it is not specific to noise. The model does not identify wrong labels, remains weak in absolute terms (precision about 0.12), and was tested on projects seen in the earlier phases, so it needs testing on unseen projects.
 
-Improving the labels remains worth more than improving the learner — but the cheapest effective intervention is neither.
+Honest evaluation matters most, since it removes about four-fifths of the reported signal. After that, both the labels and the way the learner uses them matter.
 
 ---
 

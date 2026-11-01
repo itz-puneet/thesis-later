@@ -40,7 +40,7 @@ Cabral and Minku (2019) characterised this setting, showing that the class imbal
 
 > Just-in-time defect prediction is evaluated almost exclusively against labels produced by SZZ, using protocols that ignore both commit order and verification latency. The field therefore has **no measurement of what SZZ-induced label noise costs a model under realistic deployment conditions**, and no way to distinguish a model's ability to find defects from its ability to reproduce the heuristic that labelled them.
 
-Four things must be separated to make progress: the noise in the labels; the inflation contributed by the evaluation protocol; the *mechanism* by which noise damages an online learner; and whether a learner can defend itself. This thesis addresses them in that order, across five phases — the fifth being a pre-registered follow-up that revises the fourth's answer.
+Four things must be separated to make progress: the noise in the labels; the inflation contributed by the evaluation protocol; the *mechanism* by which noise damages an online learner; and whether a learner can defend itself. This thesis addresses them in that order, across six phases. The last two follow up the fourth, and the sixth revises its answer.
 
 ## 1.5 Research gap
 
@@ -62,7 +62,7 @@ Three lines of work approach this territory without closing it.
 
 **RQ3.** Through what mechanism does label noise degrade an online learner — specifically, how does ORB's oversampling response behave under symmetric versus SZZ-calibrated asymmetric noise as the dose increases? *(Chapter 6)*
 
-**RQ4.** Can an online learner recover performance lost to SZZ-origin noise without access to clean labels, and without sacrificing performance when the labels are clean? *(Chapter 7, Phases 4 and 5)*
+**RQ4.** Can an online learner recover performance lost to SZZ-origin noise without access to clean labels, and without sacrificing performance when the labels are clean? *(Chapter 7, Phases 4 to 6)*
 
 ## 1.7 Contributions
 
@@ -74,7 +74,7 @@ Three lines of work approach this territory without closing it.
 
 **A pre-registered negative result with a diagnosis.** A train-time false-positive filter is adoptable but not demonstrably effective, and the gap between the oracle-assisted repair and its deployable approximation quantifies the price of not knowing which labels are wrong.
 
-**An actionable finding the noise-aware designs did not supply.** A second pre-registration, tested on data generated after it was committed, confirms that confidence damping beats both the baseline and the filter — and a control shows that the entire benefit is the *absence of oversampling-rate boosting* rather than the presence of any defence. Plain online bagging beats the boosted learner in **18 of 18 projects** under false-positive-heavy noise. Under SZZ-derived labels the cheapest effective intervention is to stop amplifying them.
+**An improved online learner.** A second pre-registration shows that damping beats the baseline and the filter on injected noise, where plain online bagging does equally well; on real SZZ labels removing the boost has no significant effect. A further model combining damping, rescue and a cap on the oversampling rate, tuned on held-out projects, beats ORB by +0.038 MCC pooled over the six variants (17 of 18 projects) and on each variant. Much of the gain also appears on clean labels, and the test projects had been seen in the earlier phases.
 
 **A reproducible pipeline with an integrity gate.** The full study runs on a continuous-integration runner from two small committed files, behind an assertion that recomputes the training data's confusion matrix and refuses to spend compute if it disagrees with the reported noise rates.
 
@@ -84,7 +84,7 @@ Three lines of work approach this territory without closing it.
 
 **Chapter 3** states the research design: the phase pipeline, the corpus and its reference labels, the SZZ toolchain, the metrics and statistical protocol, and the validity framework — stated in advance rather than assembled afterwards.
 
-**Chapters 4 to 7** report the five phases against four research questions; Chapter 7 carries Phases 4 and 5, which address RQ4 jointly.
+**Chapters 4 to 7** report the six phases against four research questions; Chapter 7 carries Phases 4 to 6, which address RQ4 jointly.
 
 **Chapter 8** synthesises the four results into a single account and gives the full treatment of validity threats.
 

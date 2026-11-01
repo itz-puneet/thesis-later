@@ -1,12 +1,12 @@
-# Chapter 7 — Phases 4 and 5: Noise-Aware ORB, and What Actually Helps
+# Chapter 7 — Phases 4 to 6: Noise-Aware ORB, and What Actually Helps
 
 Chapter 6 established what an online learner cannot survive: the volume of false positives SZZ invents, amplified by the very mechanism that corrects class imbalance. It also showed what recovering from that is worth — **+0.040 MCC** — using the reference labels to remove exactly the wrong ones.
 
 This chapter answers **RQ4**: can a learner approximate that repair *without* the reference, and without sacrificing performance when the labels are clean?
 
-It reports two pre-registered experiments. **Phase 4** tests a train-time false-positive filter and returns a characterised negative. **Phase 5**, registered afterwards on data that did not then exist, tests the confidence-damping alternative — and its registered mechanism test, together with one control, produces the chapter's actual answer, which neither phase was designed to find.
+It reports three experiments. **Phase 4** tests a train-time false-positive filter and returns a characterised negative. **Phase 5** tests confidence damping on injected noise, and a control shows that plain online bagging does equally well there. **Phase 6** combines the components that the earlier phases left unused, tunes the combination on held-out projects, and tests it on the reporting projects.
 
-**The answer is no, and this chapter reports that at full strength.** The intervention is adoptable — it does not damage clean labels — but no confirmatory test survives multiplicity correction. This is a **pre-registered characterised negative**, and the chapter is organised to explain not merely that it failed but *why*, because the reason is more informative than a success would have been.
+**The answer depends on what is asked.** No method tested here can identify which labels are wrong, and the filter built for that purpose is not demonstrated to work. A learner can nevertheless gain substantially on SZZ labels without identifying them: the Phase 6 model beats ORB on all six variants after correction, and also beats damping and plain online bagging. Much of that gain also appears on clean labels, so it is not purely a defence against noise, and the projects used for the test had been seen in the earlier phases. The chapter reports both the result and these limits.
 
 ---
 
@@ -271,68 +271,144 @@ damping. Including plain OOB in the grid separates the two contributions:
 > zero, every corrected *p* at 1.000. The entire H1 effect is reproduced by
 > removing the boost and adding no noise-awareness at all.
 
-**H1 passes and the control explains it away.** This is what pre-registration
-is for: the registered effect test confirmed the effect, the registered
-mechanism test refuted the explanation, and a control identified the real
-cause. Had damping been promoted on Phase 4's exploratory evidence, the thesis
-would have reported a noise-aware method that works — and been wrong about why,
-in a way no amount of additional significance would have caught.
+**H1 passes and, on this injected-noise grid, the control explains it away.** This is what pre-registration is for: the registered effect test confirmed the effect, the registered mechanism test refuted the explanation, and a control identified a simpler cause. §7.5.5 shows that this explanation does not carry over to real SZZ labels.
 
 ### 7.5.4 What Phase 5 establishes
 
-**ORB's prediction-bias boost is what costs performance under label noise.**
-Eighteen of eighteen projects on the FP-heavy profile — the strongest single
-result in Phases 4 and 5. It is independent confirmation of Chapter 6's
-amplification account, obtained by **intervention** rather than by measuring the
-oversampling rate, and the two lines of evidence are methodologically
-independent.
+**Under injected noise, ORB's prediction-bias boost is what costs performance.** Eighteen of eighteen projects on the FP-heavy profile with a fixed 90-day delay. This agrees with Chapter 6's amplification account, obtained by intervention rather than by measuring the oversampling rate. It holds for the injected profiles and not, as §7.5.5 shows, for real SZZ labels.
 
 It is also consistent with, though not established by, the clean-label
-comparison: on reference labels in Phase 4 the same contrast was +0.0050
-(*p* = 0.47, not significant) against +0.0172 under injected FP-heavy noise
-here. **The boost appears roughly neutral on correct labels and harmful on
-incorrect ones**, which is what the amplification account predicts. The
+comparison: on reference labels in Phase 4 the same contrast was +0.0050 (*p* = 0.47, not significant) against +0.0172 under injected FP-heavy noise
+here. The boost appears roughly neutral on correct labels and harmful on
+randomly flipped ones, which is what the amplification account predicts. The
 interaction was not formally tested and is not claimed.
+
+### 7.5.5 The control does not carry over to real labels
+
+Phase 5 compared damping with plain OOB only on injected noise. The Phase 4
+models were also run on the real SZZ labels, so the same contrasts can be made
+there, with the same paired statistics and Holm correction over all 24 contrasts.
+
+| Labels | NA(damp) − OOB | Projects | Holm | OOB − ORB | Projects | Holm |
+|---|---|---|---|---|---|---|
+| B-SZZ | **+0.0289** [+0.0156, +0.0413] | 16/18 | **0.0035** | +0.0028 [−0.0122, +0.0158] | 10/18 | 1.00 |
+| L-SZZ | −0.0035 [−0.0171, +0.0098] | 9/18 | 1.00 | +0.0145 [+0.0028, +0.0261] | 14/18 | 0.33 |
+| Six variants pooled | +0.0133 [+0.0044, +0.0204] | 14/18 | 0.084 | +0.0061 [−0.0006, +0.0120] | 14/18 | 0.99 |
+| Reference | +0.0055 [−0.0161, +0.0257] | 10/18 | 1.00 | +0.0050 [−0.0075, +0.0188] | 8/18 | 1.00 |
+
+On real labels, removing the boost has no significant effect on any source, and
+damping is significantly better than OOB on B-SZZ. An earlier version of this
+chapter recommended switching off the boost under SZZ labels. That recommendation
+generalised from injected noise and is withdrawn. Why randomly flipped labels and
+real SZZ labels behave differently has not been tested. One possibility is that
+real SZZ errors depend on the commit, so a confidence signal can carry information
+about them that it cannot carry about random flips.
 
 ---
 
-## 7.6 Discussion — answering RQ4
+## 7.6 Phase 6: a model built from what the earlier phases found
 
-**Can a learner recover performance lost to SZZ noise without reference labels?** Not demonstrably, on this corpus, with this intervention.
+Phases 4 and 5 left two results unused. On real SZZ labels damping had the highest means, and rescue, registered only as a mechanism probe, helped on all six sources and most on L-SZZ, where damping helped least. The two had never been run together. In addition, `NA(damp)` scales only the boost, so a suspect positive still receives the plain OOB rate, and Chapter 6 measured that rate to be largest when positive labels are scarce. Phase 6 asks whether a model that combines these components performs better than ORB, damping and OOB.
 
-| | Recovers |
-|---|---|
-| Chapter 6 FP-repair, using the reference to remove exactly the wrong labels | **+0.040** |
-| Chapter 7 filter, approximating it without the reference | +0.017 (not significant) |
+### 7.6.1 Design
 
-**The gap between those numbers is the price of not knowing which labels are wrong**, and it is the most informative quantity in this chapter. Two things make it large.
+Twelve candidates cross three options, all with confidence damping:
 
-**A confidence signal cannot separate the two cases that matter.** At its tuned setting the filter suppresses 30% of defect labels on B-SZZ — and still **15% on reference labels, where there is nothing to remove.** Low predicted probability means "this label disagrees with what I have learned", which is equally consistent with a wrong label and with a correct label describing a pattern not yet learned. Under an 8.5% positive rate with a model still learning, the second case is common.
+| Option | Levels | Meaning |
+|---|---|---|
+| Damping scope | boost, all | Whether the confidence scales only the boost, or the whole amplification so that a doubtful label is trained about once |
+| Rescue | off, on | Clean labels that the ensemble confidently contradicts are trained as positives at weight 0.5 |
+| Cap on λ | none, 20, 10 | Upper limit on the oversampling rate |
 
-**Defect labels are too scarce for the intervention to be cheap.** Under realistic latency a project delivers a mean of **75 defect labels across an entire stream**, with ORB's λ climbing to 62 to compensate. Every suppressed label is drawn from that budget. Chapter 6's repair could afford to remove 6,565 labels because it removed only wrong ones; a heuristic filter pays for its precision in correct labels discarded.
+**Selection used only the three held-out projects**, under a rule declared in the runner before any run: non-degradation on reference labels first (within 0.02 of ORB), then the largest mean gain over ORB across the six SZZ variants, with a candidate of fewer active components preferred if within 0.001 of the best. All twelve passed the first step. The rule selected damping scope `all`, rescue on and a cap of 20. The simpler candidate with scope `boost` missed the tie margin by 0.00004, which is effectively a tie; the declared choice was kept. This model is written `NA(new)`.
 
-**When it helps and when it does not.** The direction is consistent — positive on all four registered tests and ordered roughly by false-positive count — so the mechanism identified in Chapter 6 is not contradicted. The effect is simply smaller than the design can resolve at *n* = 18. On the most false-positive-heavy source the point estimate is +0.017 against a baseline near 0.055, which would be practically meaningful if it were established; on the cleanest sources it is indistinguishable from zero, exactly as the volume account predicts.
+**The registered tests were committed before the test run**, and the frozen configuration was committed before it as well. The primary test compares `NA(new)` with ORB, per project, averaged over the six variants. All tests use `mcc_avg`, 10 seeds and the 18 reporting projects, with Holm correction over the family of ten.
 
-**What the negative result is worth.** More, in this case, than a positive one. A working filter would have shown that this particular heuristic recovers some of this particular loss. The negative shows something more general: **the information required to build the defence is not available to a learner at training time.** Knowing *which kind* of error hurts — Chapter 6's contribution — does not confer the ability to identify *which instances* are that error. The repair experiment's +0.040 is an upper bound requiring knowledge no deployed system has.
+**The limit of this design.** The 18 reporting projects had already been seen in Phases 4 and 5, and no unseen project with reference labels is available. Held-out tuning protects against fitting the configuration, but the choice of what to try was informed by earlier results on these projects. The result is therefore weaker evidence than a test on new projects.
 
-### But the learner does not need that information
+### 7.6.2 The registered result
 
-Phase 5 supplies the part Phase 4 was missing, and it is not a better defence — it is the absence of one.
+| Test | `NA(new)` | Comparison | HL | 95% CI | Projects | Holm |
+|---|---|---|---|---|---|---|
+| **Primary: six variants pooled, vs ORB** | 0.0771 | 0.0370 | **+0.0382** | [+0.0223, +0.0547] | **17/18** | **0.0001** |
+| B-SZZ vs ORB | 0.1000 | 0.0551 | +0.0441 | [+0.0247, +0.0622] | 18/18 | 0.0001 |
+| AG-SZZ vs ORB | 0.0701 | 0.0291 | +0.0425 | [+0.0212, +0.0644] | 16/18 | 0.0023 |
+| MA-SZZ vs ORB | 0.0754 | 0.0284 | +0.0476 | [+0.0253, +0.0649] | 16/18 | 0.0006 |
+| L-SZZ vs ORB | 0.0834 | 0.0512 | +0.0295 | [+0.0137, +0.0487] | 15/18 | 0.0021 |
+| R-SZZ vs ORB | 0.0552 | 0.0232 | +0.0337 | [+0.0203, +0.0451] | 16/18 | 0.0016 |
+| RA-SZZ vs ORB | 0.0785 | 0.0349 | +0.0412 | [+0.0201, +0.0654] | 16/18 | 0.0021 |
+| Pooled vs `NA(damp)` | 0.0771 | 0.0564 | +0.0204 | [+0.0111, +0.0316] | 15/18 | 0.0021 |
+| Pooled vs OOB | 0.0771 | 0.0427 | +0.0371 | [+0.0212, +0.0479] | 16/18 | 0.0015 |
+| Non-inferiority on reference labels vs ORB (margin 0.02) | 0.1223 | 0.0971 | +0.0163 | [−0.0005, +0.0377] | 13/18 | 0.0011 |
 
-Every noise-aware variant tested across the two phases beats the ORB baseline, and **plain OOB — which has no noise-awareness whatever — matches all of them.** Against OOB, confidence damping is a coin flip in every noise profile; against ORB, OOB wins in **18 of 18 projects** on the FP-heavy profile. The difference between ORB and OOB is one component: the boost that raises the oversampling rate when recent predictions look biased against the minority class.
+All ten registered tests pass. Unlike the filter in Phase 4, the gain did not shrink from the tuning projects (+0.031) to the reporting projects. The secondary measures point the same way: pooled G-mean 0.511 against 0.478 and terminal MCC 0.065 against 0.022, neither corrected. The values for ORB and `NA(damp)` reproduce those of Phase 4 exactly.
 
-That component is the mechanism Chapter 6 identified from the other direction. λ is an inverse function of delivered defect-label supply, so the boost amplifies whatever positive labels arrive, hardest when they are scarcest — and under SZZ labels most of what arrives is wrong. Chapter 6 measured the coupling; Phase 5 removes the component and recovers the loss. **Two methodologically independent lines of evidence, one measurement and one intervention, converge on the same component.**
+### 7.6.3 Which components produce the gain
 
-So RQ4 has two answers, and they should be stated together.
+This ablation was written after the registered tests were seen, so it is exploratory. It crosses damping (off, boost, all), rescue (off, on) and the cap (none, 20) on the same projects and seeds. Holm correction is over the 16 comparisons of this analysis.
 
-> **No** — a learner cannot identify which of its labels are wrong, and neither confidence-based defence tested recovers the oracle-assisted repair.
->
-> **But it does not have to.** Under SZZ-derived labels the actionable change is to stop amplifying them: switching off the prediction-bias boost recovers as much as any noise-aware method tested, costs nothing to implement, and requires no knowledge of which labels are wrong.
+| Model | Six variants pooled | Reference |
+|---|---|---|
+| ORB | 0.0370 | 0.0971 |
+| ORB + cap | 0.0388 | 0.0852 |
+| ORB + rescue | 0.0482 | 0.1079 |
+| ORB + damping (boost), i.e. `NA(damp)` | 0.0564 | 0.1082 |
+| ORB + damping (all) | 0.0578 | 0.1098 |
+| Damping (boost) + rescue | 0.0676 | 0.1118 |
+| Damping (boost) + rescue + cap | 0.0759 | 0.1228 |
+| Damping (all) + rescue + cap, i.e. `NA(new)` | 0.0771 | 0.1223 |
 
-**The practical implication, revised.** Improving the labels is still worth more than improving the learner — Chapter 6's +0.040 oracle-assisted repair remains larger than anything achievable without the reference. But the cheapest available intervention is neither: it is to stop a mechanism designed for clean imbalanced data from doing damage on dirty data. **Imbalance correction and label noise interact, and the standard remedy for the first makes the second worse.**
+| Removing from `NA(new)`, six variants pooled | Loss | 95% CI | Projects | Holm |
+|---|---|---|---|---|
+| Damping | 0.0227 | [0.0143, 0.0312] | 18/18 | 0.0001 |
+| Rescue | 0.0193 | [0.0119, 0.0285] | 16/18 | 0.0011 |
+| Cap | 0.0039 | [0.0001, 0.0175] | 13/18 | 0.43 |
+| Scope `all`, replaced by `boost` | 0.0014 | [−0.0006, 0.0033] | 13/18 | 0.92 |
 
-### 7.6.1 What this chapter licenses, and what it does not
+**Damping and rescue produce the gain, and their contributions are roughly additive.** Added to ORB alone, damping gives about +0.017 and rescue about +0.010 (Holm 0.009 and 0.07), and together they give about +0.031 in means. The evidence for the cap is weak: alone it has no effect on SZZ labels and its mean on reference labels is lower (0.0852), although it raises the means when combined with rescue. Widening the damping scope, which was the new idea in this design, adds nothing detectable. A model with damping (boost), rescue and the cap would be simpler and almost as good, but it was not the model registered.
 
-**Licensed.** That train-time false-positive filtering is adoptable but not demonstrated effective on this corpus. That a fixed confidence threshold is actively harmful on clean labels, with the failure mode understood. That the rescue mechanism helps, contradicting a prediction derived from Chapter 6. That held-out tuning was necessary, with a measured optimism factor of 2.7×. That **down-weighting a suspect label beats discarding it** (H4, +0.0081, 15/18, Holm 0.018). And that **removing ORB's prediction-bias boost recovers as much as any noise-aware variant tested**, in 18 of 18 projects under FP-heavy noise.
+### 7.6.4 What the model does
 
-**Not licensed.** That confidence-based filtering or damping cannot work in principle — two designs were tested, each at one operating point. That confidence damping contributes anything beyond the absence of boosting: against plain OOB it is a coin flip in all four profiles, which is a null rather than a refutation, and the design had power to detect roughly 0.02 MCC. That the boost is *specifically* harmful under noise rather than mildly harmful in general: the clean-label contrast points that way (+0.0050, *p* = 0.47) but the interaction was never tested. Any explanation of why rescue helps: the supply account was tested and failed, and no replacement has been tested. Why damping fails exactly where the positive stream is entirely wrong (H3): two candidate explanations are offered and neither was tested.
+These checks are exploratory and cover the 18 reporting projects, with `experiments/phase6_diagnostics.py`.
+
+**Leakage control.** With training labels shuffled within each project and scoring against the reference, `NA(new)` averages −0.009 MCC (per project −0.047 to +0.046) and ORB −0.004. There is no sign that the learner receives information about the evaluation labels.
+
+**Behaviour.** The results are pooled over commits, six variants and three seeds. The defect rate is 8.5%.
+
+| Model | Commits flagged | Precision | Recall | Mean λ on positives |
+|---|---|---|---|---|
+| ORB | 46.0% | 0.099 | 0.530 | 22.5 |
+| `NA(new)` | 40.8% | 0.119 | 0.565 | 4.0 |
+
+The model flags fewer commits and finds more defects, and its oversampling rate is much lower. **It remains a weak predictor.** It flags about two commits in five, and about one flagged commit in eight is defect-introducing according to the reference. Per project the flagged share is 26% to 49%.
+
+**Rescue does not find the missing defects.** It fires on 15% to 23% of clean-labelled arrivals, depending on the variant. Of the rescued commits, 12.3% are defect-introducing according to the reference, against 6.5% of the clean-labelled arrivals that were not rescued. So about seven in eight rescues add a wrong positive, yet removing rescue costs 0.019 MCC. This sits awkwardly with Chapter 6, where false positives are what costs the learner. One candidate explanation is that each rescue raises the observed positive rate r₁, which lowers λ for all positive labels and so reduces the amplification Chapter 6 measured. This agrees with the fall in mean λ, part of which comes from the cap and damping, but the explanation has not been tested. An earlier supply-based account failed its test (§7.4.3).
+
+---
+
+## 7.7 Discussion: answering RQ4
+
+**Can a learner recover performance lost to SZZ noise without reference labels, and without losing performance on clean labels?** On these projects, in terms of measured performance, yes, with limits on what the gain means. It does not do so by identifying the wrong labels.
+
+| Approach, on B-SZZ against its baseline | Gain | Uses the reference? | Status |
+|---|---|---|---|
+| Chapter 6 false-positive repair (21 projects) | +0.040 | Yes | Exploratory |
+| Phase 4 filter | +0.017 | No | Registered, not significant |
+| `NA(damp)` | +0.033 | No | Exploratory |
+| `NA(new)` | +0.044 | No | Registered in Phase 6 |
+
+The first row uses 21 projects and the others 18, so the values are not strictly comparable. They do show that the repair is not an upper bound on what a learner can gain on B-SZZ labels, which an earlier version of this chapter claimed. The two are also different in kind: the repair removes wrong labels, while `NA(new)` changes how the learner uses its labels.
+
+**Much of the gain is not specific to noise.** `NA(new)` also gains on reference labels (0.122 against 0.097). The drop from reference labels to SZZ labels shrinks from 0.060 to 0.045 pooled over the variants, and from 0.042 to 0.022 on B-SZZ, but these differences were not tested. Calling the model noise-aware describes its design. Its effect is partly a general improvement of ORB on this corpus.
+
+**What stands from Phases 4 and 5.** A confidence signal cannot reliably separate a wrong label from an unlearned pattern: at its tuned setting the filter suppresses 30% of defect labels on B-SZZ and still 15% on reference labels, and a fixed threshold is harmful on clean labels. Down-weighting a suspect label beats discarding it (H4, +0.0081, 15/18, Holm 0.018). Knowing which kind of error hurts does not confer the ability to identify which instances are that error, and Phase 6 does not change this, since it gains without identifying them.
+
+**What does not stand.** The earlier conclusions that the information needed for a defence is unavailable to a learner, and that the practical remedy is to switch off the boost. On real SZZ labels switching off the boost has no significant effect (§7.5.5), and a model that keeps the boost for trusted labels is significantly better.
+
+**Label quality still matters.** Under `NA(new)`, reference labels are still better than any SZZ source (0.122 against 0.100 at best).
+
+### 7.7.1 What this chapter licenses, and what it does not
+
+**Licensed.** That train-time false-positive filtering is adoptable but not demonstrated effective on this corpus. That a fixed confidence threshold is harmful on clean labels. That held-out tuning was necessary in Phase 4, with a measured optimism factor of 2.7×. That down-weighting a suspect label beats discarding it. That under injected noise removing ORB's boost recovers as much as damping. That `NA(new)` beats ORB on all six SZZ variants and is non-inferior on reference labels, and beats `NA(damp)` and OOB, on these 18 projects. That damping and rescue account for most of this gain (exploratory).
+
+**Not licensed.** That `NA(new)` will perform the same on unseen projects: the test projects had been seen earlier. That its gain is a defence against noise specifically: it also gains on clean labels, and the interaction was not tested. That it finds wrong or missing labels: most rescues are wrong by the reference. That it is a good predictor in absolute terms. That rescue helps through the candidate mechanism in §7.6.4, which has not been tested. That the cap or the wider damping scope contributes: the first is uncertain and the second shows nothing detectable. Why damping fails where the positive stream is entirely wrong (H3): two candidate explanations are offered and neither was tested.

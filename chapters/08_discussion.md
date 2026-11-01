@@ -1,6 +1,6 @@
 # Chapter 8 — Discussion
 
-Five phases were designed to answer four questions in sequence. In the event, two returned answers the design did not anticipate, one returned a negative, and the last overturned the explanation for its own positive result. This chapter reads them as a single argument, states what follows for researchers and for practitioners, and gives the full treatment of validity threats.
+The phases were designed to answer four questions in sequence. In the event, two returned answers the design did not anticipate, one returned a negative, one overturned the explanation for its own positive result on injected noise, and the last produced a model that improves on all of the earlier ones. This chapter reads them as a single argument, states what follows for researchers and for practitioners, and gives the full treatment of validity threats.
 
 ---
 
@@ -14,7 +14,7 @@ Five phases were designed to answer four questions in sequence. In the event, tw
 
 **RQ3 — Through what mechanism does noise degrade an online learner?** Through amplification rather than starvation. Repairing B-SZZ's false positives recovers **+0.040 MCC**; restoring its false negatives is *equivalent to no repair* (TOST *p* = 0.0008) under realistic, immediate and at-window delivery alike. The mechanism is measurable: ORB's oversampling rate is a near-perfect inverse of delivered defect-label supply (**ρ = −1.000**). The boost compensates for label *scarcity* and cannot distinguish a scarce-but-correct stream from a scarce-and-wrong one.
 
-**RQ4 — Can a learner recover that loss without the reference?** Not by identifying wrong labels. Phase 4's filter is adoptable — the non-degradation gate passes — but every confirmatory test points the predicted way and **none survives correction**; the oracle-assisted repair recovers +0.040 against the approximation's +0.017. Phase 5 then registered the damping alternative on new data and confirmed it beats both baseline and filter, **but a control showed the entire benefit is the absence of oversampling-rate boosting rather than any defence**: plain online bagging matches every noise-aware variant and beats the boosted learner in **18 of 18 projects** under false-positive-heavy noise. So the answer is *no* to identifying wrong labels and *yes* to something cheaper — stop amplifying them.
+**RQ4 — Can a learner recover that loss without the reference?** On these projects it can gain substantially, but not by identifying wrong labels. Phase 4's filter is adoptable, but none of its confirmatory tests survives correction. Phase 5 confirmed that damping beats baseline and filter on injected noise, where plain online bagging does equally well; on real SZZ labels removing the boost has no significant effect. Phase 6 combined damping and rescue with a cap on the oversampling rate. The model beats ORB by **+0.038 MCC** pooled over the six variants (17 of 18 projects, Holm 0.0001) and on each variant, and also beats damping and OOB. It gains on clean labels too (0.122 against 0.097), so much of the gain is not specific to noise, and the 18 test projects had been seen in the earlier phases.
 
 ### 8.1.2 The noise pipeline, read end to end
 
@@ -26,15 +26,15 @@ The four results compose into one account of how a number becomes untrustworthy.
 
 **Stage 3 — Deployment removes the protections.** Under streaming with verification latency, the learner's imbalance machinery amplifies whatever defect labels arrive. Most of the surviving labels are false positives, and they are amplified hardest exactly when defect labels are scarcest — which, given that 53% arrive after the decision window, is always.
 
-**Stage 4 — Knowing this is not sufficient to fix it, but it is sufficient to avoid it.** Identifying *which kind* of error hurts does not confer the ability to identify *which instances* are that error. A confidence signal cannot separate "this label is wrong" from "I have not learned this pattern yet", and under an 8.5% positive rate the second case is common. What *is* available is the amplifier itself: the learner cannot find the wrong labels, but it can decline to magnify them. **Imbalance correction and label noise interact, and the standard remedy for the first makes the second worse** — which is the one actionable result the five phases produce.
+**Stage 4 — Knowing this is not sufficient to fix it, but the learner can still be improved.** Identifying *which kind* of error hurts does not confer the ability to identify *which instances* are that error. A confidence signal cannot separate "this label is wrong" from "I have not learned this pattern yet", and under an 8.5% positive rate the second case is common. What helps is changing how labels are used rather than finding the wrong ones: reducing the amplification of doubtful positives and adding low-weight positives from the model's own confident predictions. Why the second helps, when most of those positives are wrong by the reference, is not established.
 
-**The unifying quantity is deliverable precision.** What an online learner needs is not correct labels in the abstract but correct labels that *arrive* — and among those that arrive, false positives are the error it cannot defend against, because its own imbalance mechanism amplifies them. Every result in this thesis is a corollary of that sentence, including the retirement of the starvation hypothesis it began with.
+**A useful summary is deliverable precision.** What an online learner needs is not correct labels in the abstract but correct labels that *arrive*, and among those that arrive, false positives are amplified by its own imbalance mechanism. Most of the results in this thesis fit that account, including the retirement of the starvation hypothesis it began with. The clear exception is rescue, which adds mostly wrong positives and still helps.
 
 ### 8.1.3 Statistical significance and practical significance
 
 The measurement critique is statistically overwhelming: rank-biserial +1.000 on the leakage effect (21 of 21 projects), +0.991 on the self-scoring gap, intervals excluding zero by wide margins, survival under global correction.
 
-**Practical significance is more modest and should be stated as such.** Even with perfect labels and an honest protocol, deployable MCC on this corpus is approximately **0.097**. Repairing every false positive raises it to 0.096 from 0.058 — a 66% relative gain on a small absolute base. **This thesis does not claim that better labels would make JIT-SDP good.** It claims they would make it measurably less self-sabotaging, and that the field's reported numbers overstate what it currently achieves by roughly a factor of four.
+**Practical significance is more modest and should be stated as such.** With reference labels and an honest protocol, ORB reaches a deployable MCC of approximately **0.097** on this corpus. Repairing every false positive raises it from 0.058 to 0.096, a 66% relative gain on a small absolute base. The Phase 6 model reaches 0.100 on B-SZZ labels and 0.122 on reference labels, while flagging about 41% of commits with a precision of about 0.12 against an 8.5% defect rate. **This thesis does not claim that better labels or this learner make JIT-SDP good.** It claims they make it measurably less self-sabotaging, and that the field's reported numbers overstate what it currently achieves by roughly a factor of four.
 
 The low ceiling is itself a finding. A field reporting 0.41 and delivering 0.10 has a calibration problem independent of whether 0.10 is useful.
 
@@ -64,15 +64,15 @@ The low ceiling is itself a finding. A field reporting 0.41 and delivering 0.10 
 
 ### 8.2.3 For practitioners
 
-**Expect roughly 0.10 MCC, not 0.40.** If a JIT-SDP tool is evaluated on your own repository under an honest protocol and returns something near 0.10, it is performing as well as the state of the practice on this corpus — not failing.
+**Expect roughly 0.10 MCC, not 0.40.** If a JIT-SDP tool is evaluated on your own repository under an honest protocol and returns something near 0.10, it is performing about as well as the best learner tested on this corpus, not failing.
 
-**Label quality is worth more than model sophistication.** Reference labels beat every SZZ variant under streaming; a single-feature logistic regression beats a 100-tree forest under a chronological split. Investment in knowing which commits actually introduced defects dominates investment in the learner.
+**Both labels and the learner matter, and model complexity alone does not.** Reference labels beat every SZZ variant under streaming for each learner tested, and a single-feature logistic regression beats a 100-tree forest under a chronological split. On B-SZZ labels, changing the online learner gains about as much as moving ORB to reference labels (+0.044 against about +0.042).
 
 **If you must use SZZ, prefer the permissive variant and accept the false positives** — B-SZZ carries the smallest penalty of the six under streaming, and the aggressive filters discard more correct answers than incorrect ones. This runs against the direction of variant development and is stated because the data support it.
 
-**Switch off prediction-bias boosting when your labels come from SZZ.** This is the clearest practical result in the thesis: plain online bagging beat the boosted variant in 18 of 18 projects under false-positive-heavy noise, matched every noise-aware method tested, and costs nothing to implement. The boost is designed for clean imbalanced streams, and SZZ-labelled streams are not clean.
+**Consider confidence damping with rescue for an online learner on SZZ labels.** It beat ORB on all six variants and did not harm clean labels on these projects. Test it on your own stream first: the evidence comes from one corpus, and the test projects had been seen earlier.
 
-**Do not deploy a confidence-based label filter or damper on the strength of this work.** Chapter 7 tested both. Each passed the non-degradation gate; neither improved on simply removing the boost.
+**Do not rely on a confidence-based filter that discards labels, and do not switch off the boost on this evidence alone.** The filter's gain was not significant, and a fixed threshold is harmful on clean labels. Removing the boost helped under injected noise but had no significant effect on real SZZ labels.
 
 ---
 
@@ -92,9 +92,11 @@ The low ceiling is itself a finding. A field reporting 0.41 and delivering 0.10 
 
 **Phase 3's dose parameterisation is not class-balanced.** Dose is a fraction of all commits, so the FN-heavy profile strips far more of the minority class at equal dose, and at the highest dose leaves a stream whose defect labels are *all false*. Slopes are fitted only on cells retaining genuine defect labels.
 
-**Two published conclusions were wrong and are corrected rather than removed.** An earlier version reported that latency does not compress sensitivity to label quality; that comparison ran between two uniformly delayed arms and could not test the question, and against a true no-latency control it reverses. Separately, Phase 4's exploratory analysis was read as evidence that confidence damping works; Phase 5's control shows the benefit is attributable to removing the boost, with damping adding nothing over plain online bagging in any noise profile.
+**Two published conclusions were wrong and are corrected rather than removed.** An earlier version reported that latency does not compress sensitivity to label quality; that comparison ran between two uniformly delayed arms and could not test the question, and against a true no-latency control it reverses. Separately, an earlier version of this thesis generalised Phase 5's control and recommended switching off the boost under SZZ labels. On injected noise damping adds nothing over plain online bagging, but on real SZZ labels removing the boost has no significant effect and damping is significantly better than online bagging on B-SZZ (§7.5.5). The recommendation is withdrawn.
 
 **Phase 5's registration contained a mis-specified test.** The non-degradation gate was registered as an equivalence (TOST) test, which returns "not equivalent" because damping is *better* than the baseline by more than the margin. Non-inferiority is the correct test for that gate. The direction is unambiguous either way; the error is reported because it was registered.
+
+**Phase 6 was tested on projects already seen.** Its tuning used only the held-out projects and its tests were committed before the run, but the 18 test projects had been seen in Phases 4 and 5, and that experience informed which components were tried. No unseen project with reference labels is available, so the result is weaker than a test on new projects. Its ablation and diagnostics were written after the result and are exploratory.
 
 **The latency decomposition is unresolved, not null.** A full 2×2 was built after the original decomposition was found to be unidentified. Every contrast, including the interaction, has an interval spanning zero.
 
