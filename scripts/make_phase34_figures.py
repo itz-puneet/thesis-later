@@ -88,7 +88,7 @@ def fig_repair(rep: pd.DataFrame, metric: str = "mcc_avg"):
     ax.set_xticklabels(order, rotation=20, ha="right", fontsize=7)
     ax.set_ylabel(f"{metric} (oracle-scored)")
     ax.set_title("Repair experiment: which SZZ error hurts ORB more?")
-    fig.tight_layout(); fig.savefig(FIGS / f"fig_p3_repair_{metric}.png"); plt.close(fig)
+    fig.tight_layout(); fig.savefig(FIGS / f"fig_p3_repair_{metric}.png", bbox_inches="tight"); plt.close(fig)
     return proj
 
 
