@@ -55,7 +55,9 @@ parameter search, full evaluation framework or published Table II. The existing
 The release contains both source and compiled classes. The adapter calls the
 archived compiled classes directly. Archive and relevant class hashes are checked
 and recorded, so results identify the executable release rather than assuming
-that source and bytecode are equivalent.
+that source and bytecode are equivalent. The release overwrites its seed during
+initialisation. The wrapper therefore sets the requested seed after preparation
+and resets learning through the public API; no upstream class is changed.
 
 ## Running
 

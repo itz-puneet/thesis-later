@@ -29,9 +29,11 @@ public class PublishedORBBridge {
         model.ensembleSizeOption.setValue(20);
         model.theta.setValue(0.99);
         model.paramORB.setValue("100;0.4;10;12;1.5;3");
-        model.setRandomSeed(Integer.parseInt(args[0]));
         model.setModelContext(new InstancesHeader(schema));
         model.prepareForUse();
+        // This release randomises the seed in prepareForUse; set it afterwards.
+        model.setRandomSeed(Integer.parseInt(args[0]));
+        model.resetLearning();
         model.idxTimestamp = 15;
         model.setORBParam();
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
