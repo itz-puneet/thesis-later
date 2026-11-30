@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: published-orb-comparison
@@ -83,8 +84,20 @@ jobs:
           if [ "$STAGE" = pilot ]; then pilot=(--pilot); fi
           python -m experiments.published_orb.compare --upstream "$UPSTREAM" --build /tmp/orb-bridge \
             --project "$PROJECT" --out "results/published_orb/$PROJECT" "${pilot[@]}"
+      - name: Show results and runtime in the run summary
+        env:
+          PROJECT: ${{ matrix.project }}
+        run: |
+          python - <<'PY'
+          import os, pandas as pd
+          p = 'results/published_orb/' + os.environ['PROJECT'] + '/runs.csv'
+          r = pd.read_csv(p)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('```text\n' + r[['condition','model','mcc_avg','gmean_avg','seconds']].round(4).to_string(index=False) + '\n```\n')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: published-orb-${{ inputs.stage }}-${{ matrix.project }}
           path: results/published_orb/${{ matrix.project }}/
@@ -102,13 +115,20 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-ci.txt
       - run: pip install -r requirements-ci.txt
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: published-orb-full-*
-          path: results/published_orb/
+      - name: Collect completed project results from job logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p results/published_orb/
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("compare (")) | .id' > /tmp/orb-job-ids
+          while read -r job; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "results/published_orb/$job.log"
+          done < /tmp/orb-job-ids
       - name: Analyse complete paired results
         run: python -m experiments.published_orb.compare --analyse --out results/published_orb/
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: published-orb-comparison-analysis
           path: |

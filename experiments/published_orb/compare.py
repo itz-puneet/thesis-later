@@ -144,11 +144,27 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     if args.analyse:
         files = list(args.out.glob('*/runs.csv'))
-        data = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+        if files:
+            data = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+        else:
+            rows = []
+            for log in args.out.glob('*.log'):
+                for line in log.read_text().splitlines():
+                    if 'RESULT_JSON ' in line:
+                        rows.append(json.loads(line.split('RESULT_JSON ', 1)[1]))
+            if not rows:
+                raise ValueError('No result files or logged results')
+            data = pd.DataFrame(rows)
         if data.duplicated(['project', 'condition', 'seed', 'model']).any():
             raise ValueError('Duplicate runs')
         data.to_csv(args.out / 'all_runs.csv', index=False)
-        analyse(data).to_csv(args.out / 'tests.csv', index=False)
+        tests = analyse(data)
+        tests.to_csv(args.out / 'tests.csv', index=False)
+        print('Paired comparison results:')
+        print(tests[['view', 'model_a', 'mean_a', 'mean_b', 'hodges_lehmann',
+                     'ci_low', 'ci_high', 'projects_better', 'p_holm']].to_string(index=False))
+        for row in tests.to_dict(orient='records'):
+            print('TEST_JSON ' + json.dumps(row), flush=True)
         return
     if not args.upstream or not args.build or not args.project:
         ap.error('--upstream, --build and --project are required')
@@ -180,6 +196,7 @@ def main():
                 rows.append(dict(project=args.project, condition=condition, seed=seed, model=name,
                                  n_commits=len(frame), seconds=time.monotonic() - start,
                                  **score(frame.label_oracle.to_numpy(), pred)))
+                print('RESULT_JSON ' + json.dumps(rows[-1]), flush=True)
             pd.DataFrame(rows).to_csv(args.out / 'runs.csv', index=False)
             print(args.project, condition, seed, 'complete', flush=True)
     meta = dict(upstream_doi='10.5281/zenodo.2594681', archive_sha256=ARCHIVE_SHA,
@@ -190,6 +207,7 @@ def main():
                 frozen_sha256=hashlib.sha256(cfgfile.read_bytes()).hexdigest(),
                 interpretation='Unmodified V1.1 learner with thesis delivery adapter; retrospective comparison')
     (args.out / 'provenance.json').write_text(json.dumps(meta, indent=2) + '\n')
+    print('PROVENANCE_JSON ' + json.dumps(meta), flush=True)
 
 
 if __name__ == '__main__':

@@ -68,8 +68,9 @@ run has a ten-minute timeout and 2 GB heap limit; each project has a two-hour jo
 limit. These are ceilings, not runtime estimates. Private-repository Actions
 usage is billable against the account's allowance.
 
-The workflow uploads results and provenance as artifacts; it does not commit or
-push. Full inference is refused for incomplete seeds, sources, models or projects.
+The workflow records every result and its provenance in job logs and uploads
+artifacts when storage is available; it does not commit or push. The full analysis
+collects results from completed job logs, so artifact quota does not block it. Full inference is refused for incomplete seeds, sources, models or projects.
 
 For a small local correctness check only, compile the wrapper against an already
 available release, then run:
