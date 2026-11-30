@@ -27,6 +27,11 @@ model only on the three tuning projects.
 
 ## What the adapter changes
 
+The Java schema follows the release ARFF: FIX is nominal False/True and is
+placed first, followed by the other thirteen numeric metrics. Python keeps its
+existing numeric feature representation. No log transform or standardisation is
+added to the published tree learner.
+
 Python creates one event sequence per project and label source. It emits one
 prediction at each commit and delivers labels using the existing 90-day policy:
 known early fixes give a positive at the fix; known late fixes give a tentative

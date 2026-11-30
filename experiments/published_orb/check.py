@@ -22,6 +22,7 @@ def main(upstream, build):
                                                     (3,0,None),(5,0,None),(93,0,None),
                                                     (101,0,None),(200,0,None)])])
     d['la'] = np.arange(len(d), dtype=float)
+    d['fix'] = (np.arange(len(d)) % 2).astype(float)
     stream = list(events(d, 'label', 'fix_ts'))
     arrivals = [(i, int((ts-1000000000)/day), y) for op,i,ts,y in stream if op=='T']
     assert (0,5,1) in arrivals

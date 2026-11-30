@@ -18,9 +18,13 @@ import moa.core.Utils;
 public class PublishedORBBridge {
     public static void main(String[] args) throws Exception {
         ArrayList<Attribute> attrs = new ArrayList<>();
-        String[] names = {"ns", "nd", "nf", "entropy", "la", "ld", "lt", "fix",
+        String[] names = {"fix", "ns", "nd", "nf", "entropy", "la", "ld", "lt",
                           "ndev", "age", "nuc", "exp", "rexp", "sexp"};
-        for (String name : names) attrs.add(new Attribute(name));
+        int[] featureOrder = {7, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13};
+        for (String name : names) {
+            attrs.add(name.equals("fix")
+                ? new Attribute(name, Arrays.asList("False", "True")) : new Attribute(name));
+        }
         attrs.add(new Attribute("class", Arrays.asList("clean", "defective")));
         attrs.add(new Attribute("author_ts"));
         Instances schema = new Instances("thesis", attrs, 0);
@@ -42,7 +46,7 @@ public class PublishedORBBridge {
             String[] f = line.split(",");
             if (f.length != 18) throw new IllegalArgumentException("Expected 18 fields");
             double[] values = new double[16];
-            for (int j = 0; j < 14; j++) values[j] = Double.parseDouble(f[j + 4]);
+            for (int j = 0; j < 14; j++) values[j] = Double.parseDouble(f[featureOrder[j] + 4]);
             values[14] = Double.parseDouble(f[3]);
             values[15] = Double.parseDouble(f[2]);
             Instance inst = new DenseInstance(1.0, values);
