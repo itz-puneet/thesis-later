@@ -1,0 +1,116 @@
+name: Published ORB comparison
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'Pilot measures runtime on a tuning project; full compares the 18 reporting projects'
+        required: true
+        default: pilot
+        type: choice
+        options: [pilot, full]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: published-orb-comparison
+  cancel-in-progress: false
+
+jobs:
+  projects:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        env:
+          STAGE: ${{ inputs.stage }}
+        run: |
+          python - <<'PY'
+          import csv, json, os
+          with open('data/processed/phase2_commits.csv') as f:
+              projects = sorted({r['project'] for r in csv.DictReader(f)} - {'commons-scxml', 'opennlp', 'commons-math'})
+          assert len(projects) == 18
+          if os.environ['STAGE'] == 'pilot':
+              projects = ['commons-scxml']
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('matrix=' + json.dumps(projects) + '\n')
+          PY
+
+  compare:
+    needs: projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        project: ${{ fromJSON(needs.projects.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Install Python dependencies on the runner
+        run: pip install -r requirements-ci.txt
+      - name: Verify the frozen label dataset
+        run: python -m experiments.check_label_consistency
+      - name: Get the pinned authors' release and compile only the adapter
+        run: |
+          curl --fail --location --retry 3 'https://zenodo.org/records/2594681/files/geocabral/spdisc-icse19-V1.1.zip?download=1' -o /tmp/orb.zip
+          echo 'b5222663e8ab7ecb17bc238f06b5702cf82b55c3d719168db6dcb2e10ace9ef0  /tmp/orb.zip' | sha256sum --check
+          unzip -q /tmp/orb.zip -d /tmp/published-orb
+          root=$(find /tmp/published-orb -mindepth 1 -maxdepth 1 -type d)
+          echo "UPSTREAM=$root" >> "$GITHUB_ENV"
+          mkdir -p /tmp/orb-bridge
+          javac -cp "$root/bin:$root/lib/*" -d /tmp/orb-bridge experiments/published_orb/PublishedORBBridge.java
+      - name: Check the event schedule and adapter on synthetic data
+        run: python -m experiments.published_orb.check "$UPSTREAM" /tmp/orb-bridge
+      - name: Run comparison
+        env:
+          STAGE: ${{ inputs.stage }}
+          PROJECT: ${{ matrix.project }}
+        run: |
+          pilot=()
+          if [ "$STAGE" = pilot ]; then pilot=(--pilot); fi
+          python -m experiments.published_orb.compare --upstream "$UPSTREAM" --build /tmp/orb-bridge \
+            --project "$PROJECT" --out "results/published_orb/$PROJECT" "${pilot[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-orb-${{ inputs.stage }}-${{ matrix.project }}
+          path: results/published_orb/${{ matrix.project }}/
+          if-no-files-found: warn
+
+  analyse:
+    if: inputs.stage == 'full'
+    needs: compare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - run: pip install -r requirements-ci.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: published-orb-full-*
+          path: results/published_orb/
+      - name: Analyse complete paired results
+        run: python -m experiments.published_orb.compare --analyse --out results/published_orb/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-orb-comparison-analysis
+          path: |
+            results/published_orb/all_runs.csv
+            results/published_orb/tests.csv
