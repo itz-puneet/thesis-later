@@ -4,11 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: 'Pilot measures runtime on a tuning project; full compares the 18 reporting projects'
+        description: 'Pilot is one project and seed; full evaluates every project for the selected dataset'
         required: true
         default: pilot
         type: choice
         options: [pilot, full, analyse-existing]
+      dataset:
+        description: 'thesis records recalls on our data; authors tests the archived release datasets'
+        required: true
+        default: thesis
+        type: choice
+        options: [thesis, authors]
       source_run:
         description: 'Completed full run ID, required only for analyse-existing'
         required: false
@@ -20,7 +26,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: published-orb-comparison
+  group: published-orb-comparison-${{ inputs.dataset }}
   cancel-in-progress: false
 
 jobs:
@@ -34,14 +40,19 @@ jobs:
       - id: list
         env:
           STAGE: ${{ inputs.stage }}
+          DATASET: ${{ inputs.dataset }}
         run: |
           python - <<'PY'
           import csv, json, os
           with open('data/processed/phase2_commits.csv') as f:
               projects = sorted({r['project'] for r in csv.DictReader(f)} - {'commons-scxml', 'opennlp', 'commons-math'})
           assert len(projects) == 18
+          if os.environ['DATASET'] == 'authors':
+              projects = ['fabric','jgroups','camel','tomcat','brackets','neutron',
+                          'spring-integration','broadleaf','nova','npm',
+                          'matplotlib','sentry','wagtail','zulip']
           if os.environ['STAGE'] == 'pilot':
-              projects = ['commons-scxml']
+              projects = ['npm'] if os.environ['DATASET'] == 'authors' else ['commons-scxml']
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('matrix=' + json.dumps(projects) + '\n')
           PY
@@ -85,27 +96,31 @@ jobs:
         env:
           STAGE: ${{ inputs.stage }}
           PROJECT: ${{ matrix.project }}
+          DATASET: ${{ inputs.dataset }}
         run: |
           pilot=()
           if [ "$STAGE" = pilot ]; then pilot=(--pilot); fi
-          python -m experiments.published_orb.compare --upstream "$UPSTREAM" --build /tmp/orb-bridge \
+          module=experiments.published_orb.compare
+          if [ "$DATASET" = authors ]; then module=experiments.published_orb.authors_data; fi
+          python -m "$module" --upstream "$UPSTREAM" --build /tmp/orb-bridge \
             --project "$PROJECT" --out "results/published_orb/$PROJECT" "${pilot[@]}"
       - name: Show results and runtime in the run summary
         env:
           PROJECT: ${{ matrix.project }}
+          DATASET: ${{ inputs.dataset }}
         run: |
           python - <<'PY'
           import os, pandas as pd
           p = 'results/published_orb/' + os.environ['PROJECT'] + '/runs.csv'
           r = pd.read_csv(p)
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
-              f.write('```text\n' + r[['condition','model','mcc_avg','gmean_avg','seconds']].round(4).to_string(index=False) + '\n```\n')
+              f.write('```text\n' + r[['condition','model','mcc_avg','gmean_avg','recall_defect_avg','recall_clean_avg','seconds']].round(4).to_string(index=False) + '\n```\n')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
         with:
-          name: published-orb-${{ inputs.stage }}-${{ matrix.project }}
+          name: published-orb-${{ inputs.dataset }}-${{ inputs.stage }}-${{ matrix.project }}
           path: results/published_orb/${{ matrix.project }}/
           if-no-files-found: warn
 
@@ -125,6 +140,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run || github.run_id }}
+          DATASET: ${{ inputs.dataset }}
         run: |
           mkdir -p results/published_orb/
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
@@ -134,11 +150,16 @@ jobs:
             gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "results/published_orb/$job.log"
           done < /tmp/orb-job-ids
       - name: Analyse complete paired results
-        run: python -m experiments.published_orb.compare --analyse --out results/published_orb/
+        env:
+          DATASET: ${{ inputs.dataset }}
+        run: |
+          module=experiments.published_orb.compare
+          if [ "$DATASET" = authors ]; then module=experiments.published_orb.authors_data; fi
+          python -m "$module" --analyse --out results/published_orb/
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: published-orb-comparison-analysis
+          name: published-orb-${{ inputs.dataset }}-comparison-analysis
           path: |
             results/published_orb/all_runs.csv
             results/published_orb/tests.csv

@@ -8,6 +8,7 @@ No parameters are selected using the 18 reporting projects.
 """
 from __future__ import annotations
 import argparse
+import base64
 import hashlib
 import heapq
 import json
@@ -57,11 +58,27 @@ def events(frame, label, fixcol):
 
 def score(labels, predictions):
     tracker = PrequentialTracker(0.99)
+    recall_defect, recall_clean = [], []
     for y, p in zip(labels, predictions):
         tracker.update(int(y), int(p))
-    return dict(mcc_avg=float(np.mean([h['mcc'] for h in tracker.history])),
+        recall_defect.append(tracker.tp / max(tracker.tp + tracker.fn, 1e-9))
+        recall_clean.append(tracker.tn / max(tracker.tn + tracker.fp, 1e-9))
+    actual = np.asarray(labels, dtype=int)
+    pred = np.asarray(predictions, dtype=int)
+    tp = int(((actual == 1) & (pred == 1)).sum())
+    fn = int(((actual == 1) & (pred == 0)).sum())
+    tn = int(((actual == 0) & (pred == 0)).sum())
+    fp = int(((actual == 0) & (pred == 1)).sum())
+    return dict(tp=tp, fn=fn, tn=tn, fp=fp,
+                recall_defect_total=tp/max(tp+fn,1), recall_clean_total=tn/max(tn+fp,1),
+                mcc_avg=float(np.mean([h['mcc'] for h in tracker.history])),
                 gmean_avg=float(np.mean([h['gmean'] for h in tracker.history])),
-                mcc=tracker.mcc(), gmean=tracker.gmean())
+                recall_defect_avg=float(np.mean(recall_defect)),
+                recall_clean_avg=float(np.mean(recall_clean)),
+                recall_defect=float(recall_defect[-1]), recall_clean=float(recall_clean[-1]),
+                mcc=tracker.mcc(), gmean=tracker.gmean(),
+                predictions_b64=base64.b64encode(np.packbits(predictions).tobytes()).decode(),
+                n_predictions=len(predictions))
 
 
 def java_classpath(upstream, build):
@@ -83,7 +100,8 @@ def java_predictions(frame, stream, cp, seed):
     if p.returncode:
         raise RuntimeError(p.stderr[-6000:])
     rows = [s.split(',') for s in p.stdout.splitlines()]
-    if [int(s[0]) for s in rows] != list(range(len(frame))):
+    expected = [i for op, i, _, _ in stream if op == 'P']
+    if [int(s[0]) for s in rows] != expected:
         raise ValueError('Missing, duplicate or out-of-order Java predictions')
     return np.array([int(s[1]) for s in rows])
 

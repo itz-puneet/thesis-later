@@ -31,15 +31,32 @@ def main(upstream, build):
     assert [i for op,i,_,_ in stream if op=='P'] == list(range(len(d)))
     old = prequential_latency(ORB(seed=7, **ORB_CONFIG), d, 'label', eval_label_col='label_oracle', fix_ts_col='fix_ts')
     pred = python_predictions(ORB(seed=7, **ORB_CONFIG), d, stream)
-    for k,v in score(d.label_oracle, pred).items():
-        assert np.isclose(v,old[k]), (k,v,old[k])
+    measured = score(d.label_oracle, pred)
+    for k in ('mcc_avg', 'gmean_avg', 'mcc', 'gmean'):
+        assert np.isclose(measured[k],old[k]), (k,measured[k],old[k])
+    assert score([1,0,1,0],[1,0,0,1])['recall_defect_avg'] > 0
+    assert score([1,0],[1,0])['recall_defect'] == 1.0
+    assert score([1,0],[1,0])['recall_clean'] == 1.0
     cp = java_classpath(Path(upstream).resolve(), Path(build).resolve())
     a = java_predictions(d,stream,cp,7)
     b = java_predictions(d,stream,cp,7)
     assert np.array_equal(a,b)
     changed = d.copy(); changed['label_oracle'] = 1-d.label_oracle
     assert np.array_equal(a,java_predictions(changed,stream,cp,7)), 'Reference labels must not reach Java'
-    print('PASS: early/late/missing fixes, event order, Python parity, Java determinism, reference isolation')
+    from experiments.published_orb.authors_data import release_events
+    author = d.iloc[:7].copy()
+    author['author_ts'] = 1000000000 + np.array([0,1,2,3,94,100,101])*day
+    author['commit_type'] = [0,2,3,1,0,3,0]
+    author_stream = list(release_events(author))
+    assert [i for op,i,_,_ in author_stream if op=='P'] == [0,1,3,4,6]
+    assert ('T',2,float(1000000000+2*day),1) in author_stream
+    assert not any(op=='P' and i in (2,5) for op,i,_,_ in author_stream)
+    arrival = [(i,int((ts-1000000000)/day),lab) for op,i,ts,lab in author_stream if op=='T']
+    assert (0,90,0) in arrival and (3,93,0) in arrival
+    native = java_predictions(author,author_stream,cp,7)
+    assert len(native)==5
+    assert np.array_equal(native,java_predictions(author,author_stream,cp,7))
+    print('PASS: timing, Python parity, Java determinism, reference isolation, recall, author notification rows')
 
 
 if __name__ == '__main__':

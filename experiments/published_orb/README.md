@@ -95,3 +95,33 @@ If collection or analysis fails after the 18 project jobs finish, dispatch
 completed jobs and performs only the paired analysis; no models are retrained.
 The raw log download explicitly allows terminal formatting sequences, which the
 GitHub CLI otherwise rejects. Parsing uses only the structured result records.
+
+## Recall and additional datasets
+
+Each run now records both class recalls from the same fading confusion matrix as
+MCC and G-mean: terminal values and averages over prediction times. A class with
+no observed example yet has recall zero, consistently with the existing G-mean
+convention. The mean G-mean is the average of per-time geometric means and is not
+the square root of the two average recalls. Unfaded TP/FN/TN/FP and class recalls
+are also saved. Packed prediction bits are retained in structured result logs so
+future metric requests do not require repeating the models.
+
+Select `dataset=authors` to use the archived ARFF files. Ten paper projects form
+the primary cohort; all fourteen release projects form a secondary cohort.
+Evaluate the frozen model, adapted ORB and the authors' Java learner with ten
+seeds, no extra tuning. Original row types 0, 1 and 2 are scored once; type 3
+is a training-only fix notification with the supplied timestamp. Early defect
+labels are never delivered at commit time merely because the file says type 2.
+Clean-label arrivals are drained before predictions, matching native WFL timing.
+The original file order is retained. The loader rejects malformed interior rows;
+the single incomplete last record in twelve files is excluded and recorded in
+provenance. These exclusions cannot be reconstructed reliably from partial data.
+
+The primary metric remains average faded MCC. Two-sided paired tests compare
+the frozen model and adapted ORB with the authors' learner in each cohort, with
+Holm over all four comparisons. G-mean and both recalls are descriptive secondary
+measures. Release SZZ labels are used for scoring; no independent clean reference
+exists for these projects. These are additional benchmark tests, not new evidence
+of SZZ label correctness. Earlier adapted-model experiments already inspected
+this release. No model parameter is selected using these new comparison results.
+Run `pilot` on NPM first to measure runtime; only then run `full`.
