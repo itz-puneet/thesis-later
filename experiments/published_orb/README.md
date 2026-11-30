@@ -89,3 +89,9 @@ python -m experiments.published_orb.check /path/to/release /path/to/bridge/class
 The check uses eight synthetic commits. It verifies early/late/missing fixes,
 Python-evaluator parity, repeatability and isolation from reference labels. It
 checks the bridge, not reproduction of the paper's numerical results.
+
+If collection or analysis fails after the 18 project jobs finish, dispatch
+`analyse-existing` with `source_run` set to that full run ID. It retrieves the
+completed jobs and performs only the paired analysis; no models are retrained.
+The raw log download explicitly allows terminal formatting sequences, which the
+GitHub CLI otherwise rejects. Parsing uses only the structured result records.

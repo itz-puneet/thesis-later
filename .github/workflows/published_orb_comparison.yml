@@ -8,7 +8,12 @@ on:
         required: true
         default: pilot
         type: choice
-        options: [pilot, full]
+        options: [pilot, full, analyse-existing]
+      source_run:
+        description: 'Completed full run ID, required only for analyse-existing'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -20,6 +25,7 @@ concurrency:
 
 jobs:
   projects:
+    if: inputs.stage != 'analyse-existing'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
@@ -104,7 +110,7 @@ jobs:
           if-no-files-found: warn
 
   analyse:
-    if: inputs.stage == 'full'
+    if: always() && ((inputs.stage == 'full' && needs.compare.result == 'success') || inputs.stage == 'analyse-existing')
     needs: compare
     runs-on: ubuntu-latest
     steps:
@@ -118,12 +124,14 @@ jobs:
       - name: Collect completed project results from job logs
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run || github.run_id }}
         run: |
           mkdir -p results/published_orb/
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" \
             --jq '.jobs[] | select(.name | startswith("compare (")) | .id' > /tmp/orb-job-ids
           while read -r job; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "results/published_orb/$job.log"
+            gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "results/published_orb/$job.log"
           done < /tmp/orb-job-ids
       - name: Analyse complete paired results
         run: python -m experiments.published_orb.compare --analyse --out results/published_orb/
