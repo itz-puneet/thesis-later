@@ -125,3 +125,52 @@ exists for these projects. These are additional benchmark tests, not new evidenc
 of SZZ label correctness. Earlier adapted-model experiments already inspected
 this release. No model parameter is selected using these new comparison results.
 Run `pilot` on NPM first to measure runtime; only then run `full`.
+
+## Native paper validation
+
+Select `dataset=paper` for the ten Table II projects, 30 executions (seeds 0--29),
+and the PDF's bold selected settings: 20 trees, class decay .99, 90 days, window
+100, threshold .4, boost limits 10/12, exponent 1.5 and noise threshold 3. These
+match the existing recommended values; the first-5,000 grid search is not rerun.
+No parameter is selected using these validation results.
+
+`NativePaperTask` runs the archived `EvaluatePrequentialWFL` task directly. It
+retains native waiting queues, original training timestamps, early-label index
+bookkeeping and metric updates. Its subclass only sets the requested random seed
+after preparation and calls the learner's public reset API. No upstream learner,
+task or evaluator is edited. A learner subclass overrides only the outer
+`measureByteSize()` resource-accounting call to return zero: the task otherwise
+traverses the entire model at every commit to calculate unused RAM-hours. Tree
+memory management and every prediction/training method are inherited unchanged.
+The Java 8 synthetic check also compares against the original class with that
+profiling enabled. Both the original v1.0 package linked by the paper
+(DOI 10.5281/zenodo.2555695) and the later V1.1 bug-fix learner are evaluated.
+v1.0 hard-codes the selected boost settings; V1.1 exposes the same values as
+options. Task, evaluator and learner bytecode hashes are checked. Only Neutron is
+included in v1.0; its data hash matches V1.1 exactly. The full project collection
+therefore comes from V1.1. Incomplete final records are excluded and recorded as
+in the earlier additional-data comparison. Java's timezone is explicitly UTC.
+
+G-mean and both recalls use the actual archived class-wise fading evaluator
+(factor .99), at every scored commit. All four models' saved predictions are
+scored through it; native task trajectories must agree with this rescoring to
+1e-12. Class-wise fading advances only the observed class's estimator. It differs
+from the thesis confusion matrix, which decays at every commit. The latter's MCC
+and G-mean are retained in separately named columns for continuity.
+
+The frozen proposed model and adapted ORB receive the release's original label
+notifications and the same 90-day availability policy. The paper G-mean is the
+primary outcome of this validation; common-scorer MCC is secondary. Project-paired
+tests average executions within each project, with Holm over eight contrasts:
+two Python models versus two native releases, for each of those two metrics.
+The archived task and estimator are also checked on seven synthetic event rows.
+Run the one-seed NPM pilot before the 1,200-run full grid.
+
+Analysis reports original Table II means and standard deviations beside both
+native reruns for every project, with mean differences and the combined Monte
+Carlo standard error. This is a diagnostic of stochastic agreement, not an
+equivalence test or proof of identical reproduction. Original random seeds are
+unavailable, and incomplete records/data version differences remain limitations.
+The authors-data comparison is retrospective, with SZZ scoring labels and
+different base learners; exact paper reproduction and new-model superiority must
+be assessed separately. Results remain in logs if artifact storage is unavailable.

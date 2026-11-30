@@ -10,11 +10,11 @@ on:
         type: choice
         options: [pilot, full, analyse-existing]
       dataset:
-        description: 'thesis records recalls on our data; authors tests the archived release datasets'
+        description: 'thesis: reference scoring; authors: release data; paper: native task and evaluator, 30 executions'
         required: true
         default: thesis
         type: choice
-        options: [thesis, authors]
+        options: [thesis, authors, paper]
       source_run:
         description: 'Completed full run ID, required only for analyse-existing'
         required: false
@@ -47,12 +47,13 @@ jobs:
           with open('data/processed/phase2_commits.csv') as f:
               projects = sorted({r['project'] for r in csv.DictReader(f)} - {'commons-scxml', 'opennlp', 'commons-math'})
           assert len(projects) == 18
-          if os.environ['DATASET'] == 'authors':
+          if os.environ['DATASET'] in ('authors', 'paper'):
               projects = ['fabric','jgroups','camel','tomcat','brackets','neutron',
-                          'spring-integration','broadleaf','nova','npm',
-                          'matplotlib','sentry','wagtail','zulip']
+                          'spring-integration','broadleaf','nova','npm']
+              if os.environ['DATASET'] == 'authors':
+                  projects += ['matplotlib','sentry','wagtail','zulip']
           if os.environ['STAGE'] == 'pilot':
-              projects = ['npm'] if os.environ['DATASET'] == 'authors' else ['commons-scxml']
+              projects = ['commons-scxml'] if os.environ['DATASET'] == 'thesis' else ['npm']
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('matrix=' + json.dumps(projects) + '\n')
           PY
@@ -82,6 +83,8 @@ jobs:
       - name: Verify the frozen label dataset
         run: python -m experiments.check_label_consistency
       - name: Get the pinned authors' release and compile only the adapter
+        env:
+          DATASET: ${{ inputs.dataset }}
         run: |
           curl --fail --location --retry 3 'https://zenodo.org/records/2594681/files/geocabral/spdisc-icse19-V1.1.zip?download=1' -o /tmp/orb.zip
           echo 'b5222663e8ab7ecb17bc238f06b5702cf82b55c3d719168db6dcb2e10ace9ef0  /tmp/orb.zip' | sha256sum --check
@@ -90,8 +93,19 @@ jobs:
           echo "UPSTREAM=$root" >> "$GITHUB_ENV"
           mkdir -p /tmp/orb-bridge
           javac -cp "$root/bin:$root/lib/*" -d /tmp/orb-bridge experiments/published_orb/PublishedORBBridge.java
+          if [ "$DATASET" = paper ]; then
+            curl --fail --location --retry 3 'https://zenodo.org/records/2555695/files/geocabral/spdisc-icse19-v1.0.zip?download=1' -o /tmp/orb-original.zip
+            echo 'c7187bfcc1cec72f118e32f69cca6fdba4bae39c56035398cf660e22f8ab472f  /tmp/orb-original.zip' | sha256sum --check
+            unzip -q /tmp/orb-original.zip -d /tmp/orb-original
+            original=$(find /tmp/orb-original -mindepth 1 -maxdepth 1 -type d)
+            echo "ORIGINAL=$original" >> "$GITHUB_ENV"
+            javac -cp "$original/bin:$original/lib/*" -d /tmp/orb-bridge experiments/published_orb/NativePaperTask.java
+          fi
       - name: Check the event schedule and adapter on synthetic data
         run: python -m experiments.published_orb.check "$UPSTREAM" /tmp/orb-bridge
+      - name: Check both native tasks and the archived class-wise evaluator
+        if: inputs.dataset == 'paper'
+        run: python -m experiments.published_orb.native_paper --upstream "$UPSTREAM" --original "$ORIGINAL" --build /tmp/orb-bridge --check --profile-check --out /tmp/native-check
       - name: Run comparison
         env:
           STAGE: ${{ inputs.stage }}
@@ -102,8 +116,13 @@ jobs:
           if [ "$STAGE" = pilot ]; then pilot=(--pilot); fi
           module=experiments.published_orb.compare
           if [ "$DATASET" = authors ]; then module=experiments.published_orb.authors_data; fi
+          extra=()
+          if [ "$DATASET" = paper ]; then
+            module=experiments.published_orb.native_paper
+            extra=(--original "$ORIGINAL")
+          fi
           python -m "$module" --upstream "$UPSTREAM" --build /tmp/orb-bridge \
-            --project "$PROJECT" --out "results/published_orb/$PROJECT" "${pilot[@]}"
+            --project "$PROJECT" --out "results/published_orb/$PROJECT" "${pilot[@]}" "${extra[@]}"
       - name: Show results and runtime in the run summary
         env:
           PROJECT: ${{ matrix.project }}
@@ -113,8 +132,11 @@ jobs:
           import os, pandas as pd
           p = 'results/published_orb/' + os.environ['PROJECT'] + '/runs.csv'
           r = pd.read_csv(p)
+          cols = ['model','mcc_avg','gmean_avg','recall_defect_avg','recall_clean_avg','seconds']
+          if os.environ['DATASET'] == 'paper':
+              cols = ['model','mcc_avg','paper_gmean_avg','paper_recall_defect_avg','paper_recall_clean_avg','seconds']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
-              f.write('```text\n' + r[['condition','model','mcc_avg','gmean_avg','recall_defect_avg','recall_clean_avg','seconds']].round(4).to_string(index=False) + '\n```\n')
+              f.write('```text\n' + r[cols].round(4).to_string(index=False) + '\n```\n')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
@@ -155,6 +177,7 @@ jobs:
         run: |
           module=experiments.published_orb.compare
           if [ "$DATASET" = authors ]; then module=experiments.published_orb.authors_data; fi
+          if [ "$DATASET" = paper ]; then module=experiments.published_orb.native_paper; fi
           python -m "$module" --analyse --out results/published_orb/
       - uses: actions/upload-artifact@v4
         continue-on-error: true
@@ -163,3 +186,6 @@ jobs:
           path: |
             results/published_orb/all_runs.csv
             results/published_orb/tests.csv
+            results/published_orb/summary.csv
+            results/published_orb/per_project.csv
+            results/published_orb/replication.csv
