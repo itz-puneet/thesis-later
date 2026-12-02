@@ -66,9 +66,10 @@ Below are all the commands required to run each stage of the thesis pipeline.
 ### Step 0: Published ORB and its reproduction (Cabral et al., 2019)
 The online learner is the authors' archived Java release of ORB (Zenodo V1.1,
 DOI 10.5281/zenodo.2594681), run through the adapter in `experiments/published_orb/`.
-The **Published ORB comparison** workflow (`.github/workflows/published_orb_comparison.yml`)
-downloads the pinned release. With `dataset: paper` it runs the authors' own task and
-evaluator on their ten datasets and compares the G-mean with Table II of the paper.
+The **Published ORB paper reproduction** workflow (`.github/workflows/published_orb_comparison.yml`)
+downloads the pinned releases, runs the authors' own task and evaluator on their ten
+datasets and compares the G-mean with Table II of the paper. The adapter and its checks
+are described in `experiments/published_orb/README.md`.
 Notes on the release and the reproduction: `docs/published_orb_vs_reimplementation.md`.
 
 ---
@@ -142,7 +143,7 @@ python scripts/build_fix_ts.py --mode uniform
 
 ### Step 3: Phase 2 — Downstream Impact Evaluation
 
-Evaluates 3 models (`LApredict`, threshold-tuned `JITLine`, `ORB`) across 7 label sources (oracle + 6 SZZ variants) and 3 evaluation regimes (naive $k$-fold, chronological 50/50, prequential streaming with latency).
+Evaluates the two batch models (`LApredict`, threshold-tuned `JITLine`) across 7 label sources (oracle + 6 SZZ variants) and 2 evaluation regimes (naive $k$-fold, chronological 50/50). The online learner, the published ORB, runs separately (see the steps for the online learner below); `experiments/published_orb/phase2_tables.py` combines both into `results/published_orb_phase2/`.
 
 #### Quick Smoke Test (Fast mode: 3 seeds, 50 trees, 5 folds)
 ```bash
@@ -150,24 +151,14 @@ python -m experiments.run_phase2_impact --fast
 ```
 
 #### Full Experiment (All 21 projects, 10 seeds, auto-detect CPU cores)
-- **With Real Verification Latency:**
-  ```bash
-  python -m experiments.run_phase2_impact --latency_mode real
-  ```
-- **With Uniform Delay:**
-  ```bash
-  python -m experiments.run_phase2_impact --latency_mode uniform
-  ```
-- **Specifying Parallel Workers Explicitly:**
-  ```bash
-  python -m experiments.run_phase2_impact --latency_mode real --n_jobs 8
-  ```
+```bash
+python -m experiments.run_phase2_impact --n_jobs 8
+```
 
-*Outputs (`results/phase2/`):*
-- `phase2_results.csv` *(16,380 evaluation records, both prequential estimators)*
-- `phase2_summary.csv` *(mean and std metrics by model/regime/label)*
-- `statistical_tests.csv` *(66 paired Wilcoxon tests, Cliff's delta, Holm/BH-corrected, tagged by estimator)*
-- `inflation_ladder.csv` *(regime inflation metrics)*
+*Outputs (`results/phase2/`):* `phase2_results.csv`, `phase2_summary.csv`,
+`statistical_tests.csv`, `inflation_ladder.csv`. The committed files still hold the rows
+of an earlier online learner; the thesis uses the batch rows from them and the online rows
+from `results/published_orb_rq2/`, combined in `results/published_orb_phase2/`.
 
 ---
 
@@ -198,8 +189,8 @@ so forgetting this sequence raises rather than silently producing stale results.
 
 ### Step 3c: Running the Heavy Pipeline on GitHub Actions
 
-The full chain (Phase 1 evaluation → rebuild → `fix_ts` → gate → Phase 2 → imputation
-sensitivity → figures) runs on a runner via the **Phase 2 Pipeline** workflow
+The full chain (Phase 1 evaluation → rebuild → `fix_ts` → gate → Phase 2 batch grid)
+runs on a runner via the **Phase 2 Pipeline** workflow
 (`.github/workflows/phase2_experiment.yml`), triggered from the Actions tab:
 
 | Input | Values | Notes |
@@ -207,21 +198,13 @@ sensitivity → figures) runs on a runner via the **Phase 2 Pipeline** workflow
 | `stage` | `smoke` / `full` | `smoke` = 3 seeds / 50 trees / 5 folds (~25 min); `full` = 10 seeds (~2 h) |
 | `latency_mode` | `real` / `uniform` | `real` requires the committed `fix_commit_dates.csv` |
 | `push_results` | true / false | Commits results back to `master`; `full` stage only |
-| `run_grid` | true / false | Uncheck to re-run only the imputation sensitivity + figures (~30 min instead of ~5 h) |
 
 Run `smoke` first — it exercises the entire chain including the gate, so a mistake costs
-minutes rather than hours. Results and figures are uploaded as artifacts on every run,
+minutes rather than hours. Results are uploaded as artifacts on every run,
 including failures.
 
----
-
-### Step 4: Figure Generation
-Regenerates the eight result figures from the committed CSVs (no experiment re-run needed):
-```bash
-python scripts/make_figures.py
-```
-*Outputs: `reports/figures/f1..f8*.png`. The written report is
-`docs/Phase1_Phase2_Master_Results.md`, which embeds these figures.*
+The figures of the reports come from `MTP 2/report/make_figures.py` and
+`make_figures_rq3_rq4.py`, which read the committed result tables.
 
 ---
 
@@ -254,7 +237,7 @@ all results is `docs/published_orb_results.md`.
 - `docs/Phase1_Phase2_Master_Results.md`: every Phase 1 and Phase 2 number, with the eight figures.
 - `docs/Phase2_Audit_Findings_and_Remediation_Plan.md`: pipeline audit, what was fixed and how, what remains open.
 - `docs/Phase3_Phase4_Plan.md`: execution plan for Phases 3 and 4, with exit criteria per step. It predates the results.
-- `docs/phase3_review/`: the review of Phase 3 and the files written for it. `experiments/run_phase3_addendum.py` is the version that was run.
+- `docs/phase3_review/`: the review of Phase 3, written for the earlier online learner.
 
 **Planning and reference:**
 - `docs/02_Thesis_Outline.md`: early outline of the thesis. `chapters/` is the current structure.
@@ -262,10 +245,9 @@ all results is `docs/published_orb_results.md`.
   - `config.py`: Global constants, paths, and hyperparameters.
   - `data/loader.py`: Unified dataset loading and schema formatting.
   - `models/baselines.py`: `LApredict` and SMOTE/threshold-tuned `JITLine`.
-  - `online/orb.py`, `online/noise_aware_orb.py`: an earlier Python re-implementation of ORB and a variant of it. They are not used for the thesis results, which come from the published ORB and NA-ORB in `experiments/published_orb/` (`PublishedORBBridge.java`, `NAORB.java`).
-  - `noise/injection.py`: symmetric and asymmetric label-noise injection, `fix_ts` imputation.
+  - `noise/injection.py`: symmetric and asymmetric label-noise injection for RQ3, `fix_ts` imputation.
   - `evaluation/regimes.py`: Naive $k$-fold, chronological split, and prequential streaming latency.
   - `evaluation/metrics.py`: MCC, G-mean, Prequential Tracker, Wilcoxon & Cliff's $\delta$.
-- `experiments/`: Experiment execution scripts (`evaluate_confusion_matrix.py`, `run_phase1_oracle.py`, `run_phase2_impact.py`, `check_label_consistency.py`, `run_phase3_noise.py`, `run_phase4_na_orb.py`).
-- `scripts/`: Utility scripts (`build_fix_ts.py`, `replicate_cabral_orb.py`, `make_figures.py`, `make_phase34_figures.py`, `extract_base_features.py`, `extract_fix_dates.py`).
-- `results/`: Artifacts, tables, and statistical outputs for Phase 1, Phase 2, and replication.
+- `experiments/`: Experiment execution scripts (`evaluate_confusion_matrix.py`, `run_phase1_oracle.py`, `run_phase2_impact.py`, `run_robustness_checks.py`, `check_label_consistency.py`); `experiments/published_orb/`: the published ORB, NA-ORB and every online-learning experiment.
+- `scripts/`: Utility scripts (`build_fix_ts.py`, `extract_base_features.py`, `extract_fix_dates.py`), the thesis-draft build (`report_to_chapters.py`, `md_to_tex.sh`, `build_thesis.sh`) and the slide generator (`presentation/`).
+- `results/`: result tables. `phase1/`, `phase1_raw/` and `phase2/` (batch models) feed RQ1 and RQ2; every online-learning result is in `published_orb_*/`. `appendix/` holds the robustness checks (`experiments/run_robustness_checks.py`: project table, small-project check, false-positive predictability). `phase3/` to `phase6/` and `replication/` hold results of the earlier online learner and are not used in the thesis.

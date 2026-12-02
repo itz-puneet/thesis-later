@@ -19,7 +19,7 @@ import pandas as pd
 
 from codebase.config import SZZ_VARIANTS
 from codebase.evaluation.metrics import paired_effect
-from experiments.published_orb.compare import ROOT
+from experiments.published_orb.stream import ROOT
 from experiments.run_phase2_impact import _holm, compute_statistical_tests
 
 OUT = ROOT / 'results/published_orb_phase2'

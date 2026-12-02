@@ -41,13 +41,11 @@ import numpy as np
 import pandas as pd
 
 from codebase.config import RANDOM_SEEDS, SZZ_VARIANTS
-from codebase.noise.injection import impute_fix_ts
-from experiments.published_orb.compare import ROOT, events, java_classpath, java_predictions, score
+from codebase.noise.injection import DOSES, impute_fix_ts, make_noisy
+from experiments.published_orb.stream import ROOT, events, java_classpath, java_predictions, score
 from experiments.published_orb.javarun import event_lines, grid_runs
-from experiments.published_orb.repair import conditions as repair_conditions
 from experiments.published_orb.authors_data import PAPER, load_arff, release_events
 from experiments.published_orb.regimes import events_chronological_online, events_factorial, events_latency
-from experiments.run_phase3_noise import DOSES, make_noisy
 from codebase.evaluation.metrics import PrequentialTracker, mcc, gmean
 from codebase.noise.injection import load_bias_profiles
 
@@ -58,6 +56,18 @@ SENS_FADING = [0.90, 0.95, 0.99, 0.995, 0.999]
 SENS_WARMUP = [0.0, 0.05, 0.10, 0.25]
 FACTORIAL = {'A_frozen_immediate': (False, False), 'B_adaptive_immediate': (True, False),
              'C_adaptive_delayed': (True, True), 'D_frozen_delayed': (False, True)}
+
+
+def repair_conditions(frame):
+    """Labels and fix-time column of the four repair conditions (None: impute)."""
+    o = frame.label_oracle.to_numpy(dtype=int)
+    b = frame.label_BSZZ.to_numpy(dtype=int)
+    return {
+        'BSZZ': (b, 'fix_ts_BSZZ'),
+        'BSZZ_fp_repaired': (np.where((b == 1) & (o == 0), 0, b), 'fix_ts_BSZZ'),
+        'BSZZ_fn_repaired': (np.where((b == 0) & (o == 1), 1, b), None),
+        'oracle': (o, None),
+    }
 
 
 def projects(experiment):

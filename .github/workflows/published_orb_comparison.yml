@@ -1,20 +1,18 @@
-name: Published ORB comparison
+name: Published ORB paper reproduction
+
+# Runs Cabral et al.'s archived task and evaluator (v1.0 and V1.1 releases) on
+# their ten datasets with the settings printed in the paper, 30 executions,
+# and compares the G-mean with Table II.
 
 on:
   workflow_dispatch:
     inputs:
       stage:
-        description: 'Pilot is one project and seed; full evaluates every project for the selected dataset'
+        description: 'Pilot is one project and seed; full runs all ten datasets'
         required: true
         default: pilot
         type: choice
         options: [pilot, full, analyse-existing]
-      dataset:
-        description: 'thesis: reference scoring; authors: release data; paper: native task and evaluator, 30 executions; repair: Phase 3 repair on 21 projects'
-        required: true
-        default: thesis
-        type: choice
-        options: [thesis, authors, paper, repair]
       source_run:
         description: 'Completed full run ID, required only for analyse-existing'
         required: false
@@ -26,7 +24,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: published-orb-comparison-${{ inputs.dataset }}
+  group: published-orb-reproduction
   cancel-in-progress: false
 
 jobs:
@@ -40,23 +38,13 @@ jobs:
       - id: list
         env:
           STAGE: ${{ inputs.stage }}
-          DATASET: ${{ inputs.dataset }}
         run: |
           python - <<'PY'
-          import csv, json, os
-          with open('data/processed/phase2_commits.csv') as f:
-              every = sorted({r['project'] for r in csv.DictReader(f)})
-          projects = sorted(set(every) - {'commons-scxml', 'opennlp', 'commons-math'})
-          assert len(projects) == 18 and len(every) == 21
-          if os.environ['DATASET'] == 'repair':
-              projects = every
-          if os.environ['DATASET'] in ('authors', 'paper'):
-              projects = ['fabric','jgroups','camel','tomcat','brackets','neutron',
-                          'spring-integration','broadleaf','nova','npm']
-              if os.environ['DATASET'] == 'authors':
-                  projects += ['matplotlib','sentry','wagtail','zulip']
+          import json, os
+          projects = ['fabric','jgroups','camel','tomcat','brackets','neutron',
+                      'spring-integration','broadleaf','nova','npm']
           if os.environ['STAGE'] == 'pilot':
-              projects = ['commons-scxml'] if os.environ['DATASET'] in ('thesis', 'repair') else ['npm']
+              projects = ['npm']
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('matrix=' + json.dumps(projects) + '\n')
           PY
@@ -85,9 +73,7 @@ jobs:
         run: pip install -r requirements-ci.txt
       - name: Verify the frozen label dataset
         run: python -m experiments.check_label_consistency
-      - name: Get the pinned authors' release and compile only the adapter
-        env:
-          DATASET: ${{ inputs.dataset }}
+      - name: Get the pinned authors' releases and compile only the adapters
         run: |
           curl --fail --location --retry 3 'https://zenodo.org/records/2594681/files/geocabral/spdisc-icse19-V1.1.zip?download=1' -o /tmp/orb.zip
           echo 'b5222663e8ab7ecb17bc238f06b5702cf82b55c3d719168db6dcb2e10ace9ef0  /tmp/orb.zip' | sha256sum --check
@@ -96,51 +82,34 @@ jobs:
           echo "UPSTREAM=$root" >> "$GITHUB_ENV"
           mkdir -p /tmp/orb-bridge
           javac -cp "$root/bin:$root/lib/*" -d /tmp/orb-bridge experiments/published_orb/PublishedORBBridge.java
-          if [ "$DATASET" = paper ]; then
-            curl --fail --location --retry 3 'https://zenodo.org/records/2555695/files/geocabral/spdisc-icse19-v1.0.zip?download=1' -o /tmp/orb-original.zip
-            echo 'c7187bfcc1cec72f118e32f69cca6fdba4bae39c56035398cf660e22f8ab472f  /tmp/orb-original.zip' | sha256sum --check
-            unzip -q /tmp/orb-original.zip -d /tmp/orb-original
-            original=$(find /tmp/orb-original -mindepth 1 -maxdepth 1 -type d)
-            echo "ORIGINAL=$original" >> "$GITHUB_ENV"
-            javac -cp "$original/bin:$original/lib/*" -d /tmp/orb-bridge experiments/published_orb/NativePaperTask.java
-          fi
+          curl --fail --location --retry 3 'https://zenodo.org/records/2555695/files/geocabral/spdisc-icse19-v1.0.zip?download=1' -o /tmp/orb-original.zip
+          echo 'c7187bfcc1cec72f118e32f69cca6fdba4bae39c56035398cf660e22f8ab472f  /tmp/orb-original.zip' | sha256sum --check
+          unzip -q /tmp/orb-original.zip -d /tmp/orb-original
+          original=$(find /tmp/orb-original -mindepth 1 -maxdepth 1 -type d)
+          echo "ORIGINAL=$original" >> "$GITHUB_ENV"
+          javac -cp "$original/bin:$original/lib/*" -d /tmp/orb-bridge experiments/published_orb/NativePaperTask.java
       - name: Check the event schedule and adapter on synthetic data
         run: python -m experiments.published_orb.check "$UPSTREAM" /tmp/orb-bridge
       - name: Check both native tasks and the archived class-wise evaluator
-        if: inputs.dataset == 'paper'
         run: python -m experiments.published_orb.native_paper --upstream "$UPSTREAM" --original "$ORIGINAL" --build /tmp/orb-bridge --check --profile-check --out /tmp/native-check
-      - name: Run comparison
+      - name: Run the native task
         env:
           STAGE: ${{ inputs.stage }}
           PROJECT: ${{ matrix.project }}
-          DATASET: ${{ inputs.dataset }}
         run: |
           pilot=()
           if [ "$STAGE" = pilot ]; then pilot=(--pilot); fi
-          module=experiments.published_orb.compare
-          if [ "$DATASET" = authors ]; then module=experiments.published_orb.authors_data; fi
-          if [ "$DATASET" = repair ]; then module=experiments.published_orb.repair; fi
-          extra=()
-          if [ "$DATASET" = paper ]; then
-            module=experiments.published_orb.native_paper
-            extra=(--original "$ORIGINAL")
-          fi
-          python -m "$module" --upstream "$UPSTREAM" --build /tmp/orb-bridge \
-            --project "$PROJECT" --out "results/published_orb/$PROJECT" "${pilot[@]}" "${extra[@]}"
+          python -m experiments.published_orb.native_paper --upstream "$UPSTREAM" --original "$ORIGINAL" \
+            --build /tmp/orb-bridge --project "$PROJECT" --out "results/published_orb/$PROJECT" "${pilot[@]}"
       - name: Show results and runtime in the run summary
         env:
           PROJECT: ${{ matrix.project }}
-          DATASET: ${{ inputs.dataset }}
         run: |
           python - <<'PY'
           import os, pandas as pd
           p = 'results/published_orb/' + os.environ['PROJECT'] + '/runs.csv'
           r = pd.read_csv(p)
-          cols = ['model','mcc_avg','gmean_avg','recall_defect_avg','recall_clean_avg','seconds']
-          if os.environ['DATASET'] == 'paper':
-              cols = ['model','mcc_avg','paper_gmean_avg','paper_recall_defect_avg','paper_recall_clean_avg','seconds']
-          if os.environ['DATASET'] == 'repair':
-              cols = ['model','condition','seed','mcc_avg','gmean_avg','seconds']
+          cols = ['model','mcc_avg','paper_gmean_avg','paper_recall_defect_avg','paper_recall_clean_avg','seconds']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('```text\n' + r[cols].round(4).to_string(index=False) + '\n```\n')
           PY
@@ -148,7 +117,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: published-orb-${{ inputs.dataset }}-${{ inputs.stage }}-${{ matrix.project }}
+          name: published-orb-paper-${{ inputs.stage }}-${{ matrix.project }}
           path: results/published_orb/${{ matrix.project }}/
           if-no-files-found: warn
 
@@ -168,7 +137,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run || github.run_id }}
-          DATASET: ${{ inputs.dataset }}
         run: |
           mkdir -p results/published_orb/
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
@@ -177,22 +145,14 @@ jobs:
           while read -r job; do
             gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "results/published_orb/$job.log"
           done < /tmp/orb-job-ids
-      - name: Analyse complete paired results
-        env:
-          DATASET: ${{ inputs.dataset }}
-        run: |
-          module=experiments.published_orb.compare
-          if [ "$DATASET" = authors ]; then module=experiments.published_orb.authors_data; fi
-          if [ "$DATASET" = paper ]; then module=experiments.published_orb.native_paper; fi
-          if [ "$DATASET" = repair ]; then module=experiments.published_orb.repair; fi
-          python -m "$module" --analyse --out results/published_orb/
+      - name: Compare with Table II
+        run: python -m experiments.published_orb.native_paper --analyse --out results/published_orb/
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: published-orb-${{ inputs.dataset }}-comparison-analysis
+          name: published-orb-paper-analysis
           path: |
             results/published_orb/all_runs.csv
-            results/published_orb/tests.csv
             results/published_orb/summary.csv
             results/published_orb/per_project.csv
             results/published_orb/replication.csv

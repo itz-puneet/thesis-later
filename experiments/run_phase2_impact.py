@@ -1,9 +1,12 @@
-"""Phase 2: Downstream Impact Under Honest Evaluation.
+"""Phase 2: Downstream Impact Under Honest Evaluation (batch models).
 
-Evaluates 3 defect prediction models (LApredict, JITLine, ORB) across
-7 label sources (oracle + 6 SZZ variants) and 3 evaluation regimes
-(naive k-fold, chronological split, prequential with latency) under both
-oracle-scored and self-scored conventions across all 21 projects and 10 seeds.
+Evaluates the two batch models (LApredict, JITLine) across 7 label sources
+(oracle + 6 SZZ variants) and 2 evaluation regimes (naive k-fold,
+chronological split) under both oracle-scored and self-scored conventions
+across all 21 projects and 10 seeds. The online learner (the published ORB)
+runs separately: experiments/published_orb/evaluate.py --experiment rq2, and
+experiments/published_orb/phase2_tables.py joins its rows to these and
+recomputes the tests.
 
 Outputs:
 - results/phase2/phase2_results.csv
@@ -26,21 +29,17 @@ from codebase.config import (
     KAMEI_FEATURES,
     SZZ_VARIANTS,
     RANDOM_SEEDS,
-    ORB_CONFIG,
     PHASE2_RESULTS_DIR,
 )
 from codebase.data.loader import load_or_build_dataset, get_all_projects, get_project_dataset
 from codebase.models.baselines import LApredict, JITLine
-from codebase.online.orb import ORB
-from codebase.evaluation.regimes import (
-    naive_kfold, chronological, prequential_latency, chronological_online,
-)
+from codebase.evaluation.regimes import naive_kfold, chronological
 from codebase.evaluation.metrics import paired_effect
 
 
 def run_single_cell(args: tuple) -> list[dict]:
     """Execute a single combination for one project and seed."""
-    project_name, seed, df_proj, eval_modes, n_trees, k_folds, latency_mode = args
+    project_name, seed, df_proj, eval_modes, n_trees, k_folds = args
 
     label_sources = ["label_oracle"] + [f"label_{v}" for v in SZZ_VARIANTS]
     records = []
@@ -131,50 +130,6 @@ def run_single_cell(args: tuple) -> list[dict]:
                 "regime": "chronological",
                 "mcc": r_chrono_jit["mcc"],
                 "gmean": r_chrono_jit["gmean"],
-            })
-
-            # 3. ORB on Prequential with Verification Latency
-            orb_model = ORB(seed=seed, **ORB_CONFIG)
-            r_preq_orb = prequential_latency(
-                orb_model,
-                df_proj,
-                label_col=train_label,
-                eval_label_col=eval_label,
-                latency_mode=latency_mode,
-            )
-            records.append({
-                "project": project_name,
-                "seed": seed,
-                "model": "ORB",
-                "train_label": train_label.replace("label_", ""),
-                "eval_mode": eval_mode,
-                "regime": "prequential_latency",
-                "mcc": r_preq_orb["mcc"],
-                "gmean": r_preq_orb["gmean"],
-                "mcc_avg": r_preq_orb["mcc_avg"],
-                "gmean_avg": r_preq_orb["gmean_avg"],
-            })
-
-            # 4. ORB under the chronological regime -- holds the model fixed while
-            #    changing the regime, so the batch->stream drop can be decomposed
-            #    into a learner effect and a latency effect.
-            orb_chrono = ORB(seed=seed, **ORB_CONFIG)
-            r_chrono_orb = chronological_online(
-                orb_chrono,
-                df_proj,
-                label_col=train_label,
-                eval_label_col=eval_label,
-                train_frac=0.5,
-            )
-            records.append({
-                "project": project_name,
-                "seed": seed,
-                "model": "ORB",
-                "train_label": train_label.replace("label_", ""),
-                "eval_mode": eval_mode,
-                "regime": "chronological_online",
-                "mcc": r_chrono_orb["mcc"],
-                "gmean": r_chrono_orb["gmean"],
             })
 
     return records
@@ -436,8 +391,6 @@ def main():
     parser = argparse.ArgumentParser(description="Run Phase 2 experiments.")
     parser.add_argument("--fast", action="store_true", help="Fast mode with fewer trees and seeds for smoke tests")
     parser.add_argument("--n_jobs", type=int, default=max(1, mp.cpu_count() - 1), help="Number of parallel worker processes")
-    parser.add_argument("--latency_mode", choices=["real", "uniform"], default="real",
-                        help="Prequential latency mode: 'real' (requires fix_ts) or 'uniform' (fixed W=90d delay)")
     args = parser.parse_args()
 
     PHASE2_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -456,9 +409,9 @@ def main():
 
     print(f"Projects ({len(projects)}): {projects}")
     print(f"Seeds ({len(seeds)}): {seeds}")
-    print(f"Models: LApredict, JITLine, ORB")
+    print("Models: LApredict, JITLine")
     print(f"Label Sources: oracle, {', '.join(SZZ_VARIANTS)}")
-    print(f"Regimes: naive_kfold, chronological, prequential_latency[{args.latency_mode}]")
+    print("Regimes: naive_kfold, chronological")
     print(f"Evaluation Modes: {eval_modes}")
     print(f"Parallel Workers: {args.n_jobs}")
     print("-" * 70)
@@ -471,7 +424,7 @@ def main():
             print(f"Skipping tiny project {proj} (<10 commits)")
             continue
         for s in seeds:
-            tasks.append((proj, s, df_proj, eval_modes, n_trees, k_folds, args.latency_mode))
+            tasks.append((proj, s, df_proj, eval_modes, n_trees, k_folds))
 
     print(f"Total project-seed execution tasks: {len(tasks)}")
     start_time = time.time()

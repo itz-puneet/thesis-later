@@ -6,10 +6,38 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from experiments.published_orb.compare import events, java_predictions, java_classpath, python_predictions, score
-from codebase.config import KAMEI_FEATURES, ORB_CONFIG
-from codebase.online.orb import ORB
-from codebase.evaluation.regimes import prequential_latency
+from experiments.published_orb.stream import events, java_predictions, java_classpath, replay, score
+from experiments.published_orb.regimes import events_chronological_online, events_latency
+from codebase.config import KAMEI_FEATURES
+from codebase.evaluation.regimes import chronological_online, prequential_latency
+
+ROW = KAMEI_FEATURES.index('la')  # the synthetic rows carry their index in 'la'
+
+
+class Recorder:
+    """Stand-in learner that records every call in order.
+
+    Its prediction depends on everything learned so far, and its log holds
+    each training example and prediction, so two schedules agree only if they
+    deliver the same examples in the same order.
+    """
+    def __init__(self):
+        self.log, self.n = [], 0
+
+    def learn_one(self, x, y):
+        self.log.append(('T', int(x[ROW]), int(y)))
+        self.n += 1 + int(y)
+
+    def predict_one(self, x):
+        self.log.append(('P', int(x[ROW])))
+        return (self.n + int(x[ROW])) % 2
+
+
+def same_schedule(run_regime, stream, d):
+    a, b = Recorder(), Recorder()
+    run_regime(a)
+    replay(b, d, stream)
+    assert a.log == b.log, (a.log, b.log)
 
 
 def main(upstream, build):
@@ -29,9 +57,15 @@ def main(upstream, build):
     assert (1,91,0) in arrivals and (1,100,1) in arrivals
     assert (2,92,0) in arrivals and not any(i==2 and y==1 for i,_,y in arrivals)
     assert [i for op,i,_,_ in stream if op=='P'] == list(range(len(d)))
-    old = prequential_latency(ORB(seed=7, **ORB_CONFIG), d, 'label', eval_label_col='label_oracle', fix_ts_col='fix_ts')
-    pred = python_predictions(ORB(seed=7, **ORB_CONFIG), d, stream)
-    measured = score(d.label_oracle, pred)
+    # The event builders give the schedules of codebase/evaluation/regimes.py.
+    for mode in ('real', 'uniform', 'none'):
+        same_schedule(lambda m: prequential_latency(m, d, 'label', eval_label_col='label_oracle',
+                                                    latency_mode=mode, fix_ts_col='fix_ts'),
+                      list(events_latency(d, 'label', 'fix_ts', mode)), d)
+    same_schedule(lambda m: chronological_online(m, d, 'label'),
+                  list(events_chronological_online(d, 'label')), d)
+    old = prequential_latency(Recorder(), d, 'label', eval_label_col='label_oracle', fix_ts_col='fix_ts')
+    measured = score(d.label_oracle, replay(Recorder(), d, stream))
     for k in ('mcc_avg', 'gmean_avg', 'mcc', 'gmean'):
         assert np.isclose(measured[k],old[k]), (k,measured[k],old[k])
     assert score([1,0,1,0],[1,0,0,1])['recall_defect_avg'] > 0
@@ -56,7 +90,8 @@ def main(upstream, build):
     native = java_predictions(author,author_stream,cp,7)
     assert len(native)==5
     assert np.array_equal(native,java_predictions(author,author_stream,cp,7))
-    print('PASS: timing, Python parity, Java determinism, reference isolation, recall, author notification rows')
+    print('PASS: timing, schedules equal to the evaluation regimes, scoring, Java determinism, '
+          'reference isolation, recall, author notification rows')
 
 
 if __name__ == '__main__':

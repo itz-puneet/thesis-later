@@ -1,5 +1,4 @@
-"""Phase 3 noise injection. Place at: codebase/noise/injection.py
-(create codebase/noise/__init__.py alongside).
+"""Label-noise injection for the RQ3 experiments.
 
 Injects synthetic label noise into oracle labels under two model families:
 
@@ -55,6 +54,21 @@ def asymmetric_noise(y: np.ndarray, dose: float,
     flip = ((y == 0) & (u < r0)) | ((y == 1) & (u < r1))
     y[flip] = 1 - y[flip]
     return y
+
+
+# Doses and bias profiles of the noise-injection experiment (RQ3).
+DOSES = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30]
+PROFILE_SOURCES = {"fp_heavy": "BSZZ", "mid": "RASZZ", "fn_heavy": "LSZZ"}
+
+
+def make_noisy(y: np.ndarray, profile: str, dose: float, seed: int,
+               profiles: dict) -> np.ndarray:
+    """Flip `dose` of the labels: uniformly ("symmetric") or with the FP:FN
+    ratio of the SZZ variant named in PROFILE_SOURCES."""
+    if profile == "symmetric":
+        return symmetric_noise(y, dose, seed)
+    rho0, rho1 = profiles[PROFILE_SOURCES[profile]]
+    return asymmetric_noise(y, dose, rho0, rho1, seed)
 
 
 def empirical_latency_pool(df: pd.DataFrame,

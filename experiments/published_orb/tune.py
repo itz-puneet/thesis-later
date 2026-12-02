@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from codebase.config import RANDOM_SEEDS, SZZ_VARIANTS
-from experiments.published_orb.compare import ROOT, events, java_classpath, java_predictions, score
+from experiments.published_orb.stream import ROOT, events, java_classpath, java_predictions, score
 from experiments.published_orb.javarun import event_lines, grid_runs
 
 TUNING = ('commons-scxml', 'opennlp', 'commons-math')

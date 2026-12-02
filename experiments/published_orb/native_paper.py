@@ -16,13 +16,8 @@ import tempfile
 import time
 import numpy as np
 import pandas as pd
-from codebase.config import ORB_CONFIG
-from codebase.evaluation.metrics import paired_effect
-from codebase.online.orb import ORB
-from codebase.online.noise_aware_orb import NoiseAwareORB
-from experiments.run_phase2_impact import _holm
-from experiments.published_orb.authors_data import PAPER, load_arff, release_events
-from experiments.published_orb.compare import ROOT, ARCHIVE_SHA, BINARY_SHA, python_predictions, score
+from experiments.published_orb.authors_data import PAPER, load_arff
+from experiments.published_orb.stream import ARCHIVE_SHA, BINARY_SHA, score
 
 ORIGINAL_ARCHIVE_SHA = 'c7187bfcc1cec72f118e32f69cca6fdba4bae39c56035398cf660e22f8ab472f'
 TASK_BINARIES = {
@@ -34,7 +29,7 @@ ORIGINAL_BINARIES = {
     'WFL_OO_ORB_Oza': 'e6eda58967e416655c73578721a2d2c0a262b256f0a66c35d417350f9b518478',
     'OO_ORB_Oza': '4c4c2f66187435f63f4ef339ce3ae32445bee31f2a696d281cced6be590acebc',
 }
-MODELS = ('paper_ORB_v1.0', 'native_ORB_V1.1', 'adapted_ORB', 'NA(new)')
+MODELS = ('paper_ORB_v1.0', 'native_ORB_V1.1')
 SEEDS = tuple(range(30))
 # Table II: project mean and execution standard deviation, converted from percent.
 PUBLISHED = dict(zip(PAPER, [(.6093,.0087),(.5776,.0096),(.6363,.0050),
@@ -119,29 +114,19 @@ def analyse(r, out):
     if not np.isfinite(r[metrics].to_numpy()).all(): raise ValueError('Non-finite metric')
     per=r.groupby(['project','model'])[metrics].mean().reset_index()
     summary=per.groupby('model')[metrics].mean().reset_index()
-    tests=[]
-    for metric in ['paper_gmean_avg','mcc_avg']:
-        paired=per.pivot(index='project',columns='model',values=metric)
-        for a in ['NA(new)','adapted_ORB']:
-            for b in MODELS[:2]:
-                tests.append(dict(metric=metric,model_a=a,model_b=b,n=10,
-                                  mean_a=paired[a].mean(),mean_b=paired[b].mean(),
-                                  projects_better=int((paired[a]>paired[b]).sum()),
-                                  **paired_effect(paired[a].to_numpy(),paired[b].to_numpy())))
-    tests=pd.DataFrame(tests);tests['p_holm']=_holm(tests.p_value.to_numpy())
     replication=[]
-    for (project,model),g in r[r.model.isin(MODELS[:2])].groupby(['project','model']):
+    for (project,model),g in r.groupby(['project','model']):
         mean,std=g.paper_gmean_avg.mean(),g.paper_gmean_avg.std(ddof=1)
         paper,paper_std=PUBLISHED[project]
         replication.append(dict(project=project,model=model,rerun_gmean=mean,rerun_std=std,
                                 paper_gmean=paper,paper_std=paper_std,delta=mean-paper,
                                 combined_monte_carlo_se=float(np.sqrt((std**2+paper_std**2)/30))))
     replication=pd.DataFrame(replication)
-    for filename,frame in [('summary',summary),('per_project',per),('tests',tests),('replication',replication)]:
+    for filename,frame in [('summary',summary),('per_project',per),('replication',replication)]:
         frame.to_csv(out/f'{filename}.csv',index=False)
     print(summary.round(6).to_string(index=False))
     print(replication.round(6).to_string(index=False))
-    for tag,frame in [('SUMMARY_JSON',summary),('REPLICATION_JSON',replication),('TEST_JSON',tests)]:
+    for tag,frame in [('SUMMARY_JSON',summary),('REPLICATION_JSON',replication)]:
         for row in frame.to_dict(orient='records'): print(tag+' '+json.dumps(row),flush=True)
 
 
@@ -195,21 +180,15 @@ def main():
     if original_neutron!=hashlib.sha256((a.upstream/'datasets/neutron.arff').read_bytes()).hexdigest():
         raise ValueError('Original and later Neutron datasets disagree')
     source=a.upstream/'datasets'/f'{a.project}.arff';d,excluded=load_arff(source)
-    stream=list(release_events(d));truth=d.loc[d.commit_type.ne(3),'contains_bug'].to_numpy()
-    frozen=json.loads((ROOT/'results/phase6/phase6_frozen_config.json').read_text())
-    cfg={k:frozen[k] for k in ('damp_scope','use_rescue','lambda_cap')}
+    truth=d.loc[d.commit_type.ne(3),'contains_bug'].to_numpy()
     rows=[];seeds=SEEDS[:1] if a.pilot else SEEDS
     with tempfile.TemporaryDirectory(prefix='native-orb-data-') as folder:
         arff=Path(folder)/f'{a.project}.arff';clean_arff(source,arff,excluded)
         for seed in seeds:
             for model in MODELS:
                 start=time.monotonic()
-                if model in MODELS[:2]:
-                    pred,paper=native_predictions(arff,truth,cp0 if model==MODELS[0] else cp1,
-                                                  seed,'v1.0' if model==MODELS[0] else 'V1.1')
-                else:
-                    learner=ORB(seed=seed,**ORB_CONFIG) if model=='adapted_ORB' else NoiseAwareORB(seed=seed,use_damp=True,**cfg,**ORB_CONFIG)
-                    pred=python_predictions(learner,d,stream);paper=archived_score(truth,pred,cp0)
+                pred,paper=native_predictions(arff,truth,cp0 if model==MODELS[0] else cp1,
+                                              seed,'v1.0' if model==MODELS[0] else 'V1.1')
                 row=dict(project=a.project,model=model,seed=seed,n_commits=len(truth),
                          n_fix_events=int(d.commit_type.eq(3).sum()),seconds=time.monotonic()-start,
                          **score(truth,pred),**paper)
@@ -225,9 +204,8 @@ def main():
               native_task='Archived EvaluatePrequentialWFL; UTC; requested seed set after preparation, then public reset',
               resource_accounting='Outer learner measureByteSize returns zero; native task RAM-hours unused; tree memory management unchanged',
               output_sampling='Only final diagnostic CSV sample; all per-commit predictions rescored by archived evaluator; dense sampling parity checked',
-              seeds=list(seeds),frozen_config=cfg,independent_reference=False,pilot=a.pilot,
+              seeds=list(seeds),independent_reference=False,pilot=a.pilot,
               primary='paper_gmean_avg',secondary='mcc_avg from common thesis fading matrix',
-              multiplicity='Holm across 8 contrasts: 2 Python models x 2 native releases x 2 metrics',
               caveat='Paper random seeds unavailable; excluded incomplete final records; full first-5000 grid search not rerun because selected settings are printed')
     (a.out/'provenance.json').write_text(json.dumps(meta,indent=2)+'\n')
     print('PROVENANCE_JSON '+json.dumps(meta),flush=True)

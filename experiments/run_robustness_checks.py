@@ -47,9 +47,8 @@ from experiments.run_phase2_impact import _holm
 
 OUT = BASE_DIR / "results" / "appendix"
 OUT.mkdir(parents=True, exist_ok=True)
-P2 = BASE_DIR / "results" / "phase2"
-P3 = BASE_DIR / "results" / "phase3"
-P4 = BASE_DIR / "results" / "phase4"
+P2 = BASE_DIR / "results" / "phase2"                 # batch models
+ONLINE = BASE_DIR / "results" / "published_orb_phase2"  # the published ORB
 FLOORS = [0, 25, 50]
 
 
@@ -89,6 +88,7 @@ def _contrast(piv: pd.DataFrame, a: str, b: str, keep: list[str]) -> dict | None
 
 def headline_sensitivity(chars: pd.DataFrame) -> pd.DataFrame:
     p2 = pd.read_csv(P2 / "phase2_results.csv")
+    online = pd.read_csv(ONLINE / "phase2_results.csv")
     rows = []
 
     for floor in FLOORS:
@@ -121,41 +121,18 @@ def headline_sensitivity(chars: pd.DataFrame) -> pd.DataFrame:
                         claim=f"JITLine/BSZZ {tag}: self-scored > oracle-scored",
                         floor=floor, **r))
 
-        # Family 3: label-source gap (ORB, prequential, oracle vs BSZZ)
-        sub = p2[(p2.model == "ORB") & (p2.regime.str.contains("prequential", na=False))
-                 & (p2.eval_mode == "oracle")]
+        # Family 3: label-source gap (published ORB, prequential, reference
+        # labels against B-SZZ and R-SZZ labels)
+        sub = online[(online.model == "ORB") & (online.regime == "prequential_latency")
+                     & (online.eval_mode == "oracle")]
         piv = sub.groupby(["project", "train_label"])["mcc_avg"].mean().unstack()
-        if {"oracle", "BSZZ"} <= set(piv.columns):
-            r = _contrast(piv, "oracle", "BSZZ", keep)
-            if r:
-                rows.append(dict(family="label_source",
-                                 claim="ORB prequential: oracle > BSZZ labels",
-                                 floor=floor, **r))
-
-        # Phase 3: the repair verdict
-        f = P3 / "phase3_repair.csv"
-        if f.exists():
-            piv = (pd.read_csv(f).groupby(["project", "condition"])["mcc_avg"]
-                     .mean().unstack())
-            for a, b, name in [("BSZZ_fp_repaired", "BSZZ", "FP-repair > BSZZ"),
-                               ("BSZZ_fn_repaired", "BSZZ", "FN-repair > BSZZ")]:
-                r = _contrast(piv, a, b, keep)
+        for variant in ("BSZZ", "RSZZ"):
+            if {"oracle", variant} <= set(piv.columns):
+                r = _contrast(piv, "oracle", variant, keep)
                 if r:
-                    rows.append(dict(family="phase3_repair", claim=name,
+                    rows.append(dict(family="label_source",
+                                     claim=f"ORB prequential: oracle > {variant} labels",
                                      floor=floor, **r))
-
-        # Phase 4: H1, on reporting projects only
-        f = P4 / "phase4_results.csv"
-        if f.exists():
-            p4 = pd.read_csv(f)
-            p4 = p4[~p4.held_out] if "held_out" in p4.columns else p4
-            piv = (p4[p4.condition == "BSZZ"]
-                   .groupby(["project", "model"])["mcc_avg"].mean().unstack())
-            r = _contrast(piv, "NA(fp_filter)", "ORB", keep)
-            if r:
-                rows.append(dict(family="phase4_H1",
-                                 claim="H1: fp_filter > ORB on BSZZ",
-                                 floor=floor, **r))
 
     out = pd.DataFrame(rows)
     if not out.empty:
