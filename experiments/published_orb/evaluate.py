@@ -15,6 +15,15 @@ Experiments (projects x label conditions x seeds x models):
           labels for training and scoring (no reference labels exist), the
           release's own label timing, 10 seeds, the same four models
           (exploratory, external).
+  rq2     The online settings of Phase 2 with the published learner (default
+          and tuned settings) on all 21 projects, 10 seeds: prequential with
+          verification latency scored against the reference and against the
+          training labels, chronological-online, and the four cells of the
+          latency factorial on the reference labels.
+  dose    The Phase 3 noise injection (4 profiles x 6 doses x 3 delay arms) on
+          all 21 projects, 10 seeds, with both published settings run as NAORB
+          with every part off (identical predictions, but the mean training
+          weight on defect labels is recorded), NAORB and NAORB_log_only.
 
 Named settings live in models.json next to this file. Every job first checks
 that the batch driver gives the bridge's predictions for ORB_default, and that
@@ -33,10 +42,16 @@ from experiments.published_orb.compare import ROOT, events, java_classpath, java
 from experiments.published_orb.javarun import event_lines, grid_runs
 from experiments.published_orb.repair import conditions as repair_conditions
 from experiments.published_orb.authors_data import PAPER, load_arff, release_events
+from experiments.published_orb.regimes import events_chronological_online, events_factorial, events_latency
+from experiments.run_phase3_noise import DOSES, make_noisy
+from codebase.evaluation.metrics import mcc, gmean
+from codebase.noise.injection import load_bias_profiles
 
 MODELS_FILE = Path(__file__).with_name('models.json')
 TUNING = ['commons-scxml', 'opennlp', 'commons-math']
 LABELS = ['oracle', *SZZ_VARIANTS]
+FACTORIAL = {'A_frozen_immediate': (False, False), 'B_adaptive_immediate': (True, False),
+             'C_adaptive_delayed': (True, True), 'D_frozen_delayed': (False, True)}
 
 
 def projects(experiment):
@@ -59,27 +74,103 @@ def plan(experiment):
     if experiment == 'test':
         named = {k: models[k] for k in ('ORB_default', 'ORB_tuned', 'NAORB', 'NAORB_log_only')}
         return LABELS, RANDOM_SEEDS, named
+    if experiment == 'rq2':
+        named = {k: models[k] for k in ('ORB_default', 'ORB_tuned')}
+        conds = [f'{regime}|{source}' for regime in ('preq', 'chrono') for source in LABELS] + \
+                [f'{cell}|factorial' for cell in FACTORIAL]
+        return conds, RANDOM_SEEDS, named
+    if experiment == 'dose':
+        named = {'ORB_default_instrumented': models['ORB_default'] + '|damp=0',
+                 'ORB_tuned_instrumented': models['ORB_tuned'] + '|damp=0',
+                 'NAORB': models['NAORB'], 'NAORB_log_only': models['NAORB_log_only']}
+        conds = [f'{p}|{d}|{arm}' for p in ('symmetric', 'fp_heavy', 'mid', 'fn_heavy')
+                 for d in DOSES for arm in ('none', 'uniform', 'real')]
+        return conds, RANDOM_SEEDS, named
     named = {k: models[k] for k in ('ORB_default', 'ORB_tuned', 'NAORB', 'NAORB_log_only')}
     if experiment == 'authors':
         return ['release_SZZ'], RANDOM_SEEDS, named
     return ['BSZZ', 'BSZZ_fp_repaired', 'BSZZ_fn_repaired', 'oracle_imputed'], RANDOM_SEEDS, named
 
 
-def streams(frame, condition, seeds):
-    """Yield (seeds, stream) pairs; conditions with imputed arrival times need one stream per seed."""
-    if condition in LABELS:
+def standard_score(truth):
+    def scorer(pred):
+        s = score(truth, pred)
+        s.pop('predictions_b64')
+        return dict(flagged=float(pred.mean()), **s)
+    return scorer
+
+
+def plain_score(truth, train, start):
+    """Plain MCC and G-mean over the predictions from `start` on (second half)."""
+    def scorer(pred):
+        tail = pred[-(len(truth) - start):]
+        out = dict(mcc=mcc(truth[start:], tail), gmean=gmean(truth[start:], tail), flagged=float(tail.mean()))
+        if train is not None:
+            out.update(mcc_self=mcc(train[start:], tail), gmean_self=gmean(train[start:], tail))
+        return out
+    return scorer
+
+
+def work(experiment, frame, condition, seeds):
+    """Yield (seeds, stream, scorer) for one condition; noisy or imputed labels need one stream per seed."""
+    ref = frame.label_oracle.to_numpy(dtype=int)
+    if experiment in ('dev', 'test'):
         label, fix = ('label_oracle', 'fix_ts') if condition == 'oracle' else (f'label_{condition}', f'fix_ts_{condition}')
-        yield seeds, list(events(frame, label, fix))
+        yield seeds, list(events(frame, label, fix)), standard_score(ref)
         return
-    labels, fixcol = repair_conditions(frame)['oracle' if condition == 'oracle_imputed' else condition]
+    if experiment == 'repair':
+        labels, fixcol = repair_conditions(frame)['oracle' if condition == 'oracle_imputed' else condition]
+        for seed in seeds:
+            d = frame.copy()
+            d['label_cond'] = labels
+            col = fixcol
+            if col is None:
+                d = impute_fix_ts(d, labels, seed, base_col='fix_ts')
+                col = 'fix_ts_noisy'
+            yield [seed], list(events(d, 'label_cond', col)), standard_score(ref)
+        return
+    if experiment == 'rq2':
+        regime, source = condition.split('|')
+        label = 'label_oracle' if source in ('oracle', 'factorial') else f'label_{source}'
+        fix = 'fix_ts' if source in ('oracle', 'factorial') else f'fix_ts_{source}'
+        train = frame[label].to_numpy(dtype=int)
+        if regime == 'preq':
+            base = standard_score(ref)
+            self_score = standard_score(train)
+
+            def scorer(pred):
+                out = base(pred)
+                own = self_score(pred)
+                out.update(mcc_avg_self=own['mcc_avg'], gmean_avg_self=own['gmean_avg'],
+                           mcc_self=own['mcc'], gmean_self=own['gmean'])
+                return out
+            yield seeds, list(events(frame, label, fix)), scorer
+        elif regime == 'chrono':
+            cut = max(1, min(len(frame) // 2, len(frame) - 1))
+            yield seeds, list(events_chronological_online(frame, label)), plain_score(ref, train, cut)
+        else:
+            adaptive, delayed = FACTORIAL[regime]
+            yield seeds, list(events_factorial(frame, label, fix, adaptive, delayed)), \
+                plain_score(ref, None, len(frame) // 2)
+        return
+    # dose: profile|dose|arm
+    profile, dose, arm = condition.split('|')
+    profiles = load_bias_profiles(str(ROOT / 'phase1_bias.json'))
     for seed in seeds:
+        noisy = make_noisy(ref, profile, float(dose), seed, profiles)
         d = frame.copy()
-        d['label_cond'] = labels
-        col = fixcol
-        if col is None:
-            d = impute_fix_ts(d, labels, seed, base_col='fix_ts')
-            col = 'fix_ts_noisy'
-        yield [seed], list(events(d, 'label_cond', col))
+        d['label_noisy'] = noisy
+        fixcol = None
+        if arm == 'real':
+            d = impute_fix_ts(d, noisy, seed)
+            fixcol = 'fix_ts_noisy'
+        base = standard_score(ref)
+        extra = dict(n_pos_true=int(ref.sum()), n_pos_noisy=int(noisy.sum()),
+                     n_pos_retained=int(((ref == 1) & (noisy == 1)).sum()))
+
+        def scorer(pred, base=base, extra=extra):
+            return {**base(pred), **extra}
+        yield [seed], list(events_latency(d, 'label_noisy', fixcol, arm)), scorer
 
 
 def run(experiment, project, cp, upstream):
@@ -92,7 +183,6 @@ def run(experiment, project, cp, upstream):
     else:
         data = pd.read_csv(ROOT / 'data/processed/phase2_commits.csv')
         frame = data[data.project == project].sort_values('author_ts').reset_index(drop=True)
-        truth = frame.label_oracle.to_numpy(dtype=int)
         stream = list(events(frame, 'label_BSZZ', 'fix_ts_BSZZ'))
 
     models = json.loads(MODELS_FILE.read_text())
@@ -106,18 +196,19 @@ def run(experiment, project, cp, upstream):
     print('PARITY_JSON ' + json.dumps(dict(project=project, bridge=True, naorb_off=True)), flush=True)
 
     for condition in conds:
-        pairs = [(seeds, stream)] if experiment == 'authors' else streams(frame, condition, seeds)
-        for run_seeds, stream in pairs:
+        if experiment == 'authors':
+            pairs = [(seeds, stream, standard_score(truth))]
+        else:
+            pairs = work(experiment, frame, condition, seeds)
+        for run_seeds, stream, scorer in pairs:
+            n_pred = sum(1 for e in stream if e[0] == 'P')
             runs = grid_runs(event_lines(frame, stream), configs, run_seeds, cp)
             for (c, seed), (pred, rescued, weight) in sorted(runs.items()):
-                if len(pred) != len(truth):
+                if len(pred) != n_pred:
                     raise ValueError('Prediction count differs')
-                s = score(truth, pred)
-                s.pop('predictions_b64')
                 row = dict(experiment=experiment, project=project, condition=condition, seed=seed,
                            model=names[c], config=configs[c], rescued=rescued,
-                           mean_positive_weight=None if np.isnan(weight) else weight,
-                           flagged=float(pred.mean()), **s)
+                           mean_positive_weight=None if np.isnan(weight) else weight, **scorer(pred))
                 print('RESULT_JSON ' + json.dumps(row), flush=True)
 
 
@@ -229,7 +320,7 @@ def analyse_test(r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors'], required=True)
+    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose'], required=True)
     ap.add_argument('--project')
     ap.add_argument('--upstream', type=Path)
     ap.add_argument('--build', type=Path)
