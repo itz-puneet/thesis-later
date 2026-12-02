@@ -69,6 +69,9 @@ results/published_orb_nsdose/*
 !results/published_orb_nsexplore/
 results/published_orb_nsexplore/*
 !results/published_orb_nsexplore/*.csv
+!results/published_orb_nssel/
+results/published_orb_nssel/*
+!results/published_orb_nssel/*.csv
 !results/published_orb_test/
 results/published_orb_test/*
 !results/published_orb_test/*.csv

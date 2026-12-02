@@ -71,6 +71,19 @@ def main(upstream, build):
     assert score([1,0,1,0],[1,0,0,1])['recall_defect_avg'] > 0
     assert score([1,0],[1,0])['recall_defect'] == 1.0
     assert score([1,0],[1,0])['recall_clean'] == 1.0
+    # Online selection: decoding, warm-up default, choice of the learner with lower noisy balanced error.
+    from experiments.published_orb.selection import decode, select_online
+    bits = np.array([1, 0, 1, 1, 0, 0, 1, 0, 1])
+    assert np.array_equal(decode(score(bits, bits)['predictions_b64'], len(bits)), bits)
+    toy = [('P', 0, 0., None), ('T', 0, 1., 1), ('P', 1, 2., None), ('T', 1, 3., 0),
+           ('P', 2, 4., None), ('T', 2, 5., 1), ('P', 3, 6., None)]
+    good, bad = np.array([1, 0, 1, 1]), np.array([0, 1, 0, 0])
+    sel, used = select_online(toy, [good, bad], default=1, warm=1)
+    assert list(used) == [1, 1, 0, 0] and list(sel) == [0, 1, 1, 1], (used, sel)
+    sel, used = select_online(toy, [good, bad], default=1, warm=5)
+    assert list(used) == [1, 1, 1, 1]
+    sel, used = select_online(toy, [good, good], default=1, warm=1)
+    assert list(used) == [1, 1, 1, 1], 'ties keep the default'
     cp = java_classpath(Path(upstream).resolve(), Path(build).resolve())
     a = java_predictions(d,stream,cp,7)
     b = java_predictions(d,stream,cp,7)
@@ -90,8 +103,8 @@ def main(upstream, build):
     native = java_predictions(author,author_stream,cp,7)
     assert len(native)==5
     assert np.array_equal(native,java_predictions(author,author_stream,cp,7))
-    print('PASS: timing, schedules equal to the evaluation regimes, scoring, Java determinism, '
-          'reference isolation, recall, author notification rows')
+    print('PASS: timing, schedules equal to the evaluation regimes, scoring, online selection, '
+          'Java determinism, reference isolation, recall, author notification rows')
 
 
 if __name__ == '__main__':
