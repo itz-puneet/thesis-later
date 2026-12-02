@@ -3,12 +3,12 @@
  "ORB_tuned": "50;0.3;10;12;1.5;3|40|0.99",
  "dev_candidates": {
   "NA_L": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0",
-  "NA_LC20": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=20",
-  "NA_LR": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=1;cap=0",
-  "NA_LRC20": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=1;cap=20",
   "NA_LD": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0",
-  "NA_LDC20": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=20",
-  "NA_LDR": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=1;cap=0",
-  "NA_LDRC20": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=1;cap=20"
+  "NA_LDp": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;damppos=1;rescue=0;cap=0",
+  "NA_LD_w200": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200",
+  "NA_LD_w1000": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=1000",
+  "NA_LD_m02": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;minc=0.2",
+  "NA_LDR_c": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=1;cap=0;margin=1.5;rw=0.25",
+  "NA_LDpR_c": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;damppos=1;rescue=1;cap=0;margin=1.5;rw=0.25"
  }
 }

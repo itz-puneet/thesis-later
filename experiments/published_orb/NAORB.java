@@ -20,6 +20,7 @@ import moa.core.MiscUtils;
  *   damp=1   scale each training weight k to 1 + (k - 1) * c, where the
  *            confidence c = p_y / mean p_y of the last `win` examples of the
  *            same label, limited to [minc, 1] [0]
+ *   damppos=1  damp defect-labelled examples only [0 = both labels]
  *   rescue=1 train a clean-labelled example as defect-inducing, with weight
  *            `rw`, when p_1 >= min(margin * mean p_1 of recent positive
  *            labels, 0.95) [0]
@@ -32,7 +33,7 @@ import moa.core.MiscUtils;
 public class NAORB extends WFL_OO_ORB_Oza {
     private static final long serialVersionUID = 1L;
 
-    boolean damp = false, rescue = false;
+    boolean damp = false, rescue = false, dampPositivesOnly = false;
     public boolean logFeatures = false;
     double cap = 0, minc = 0.05, margin = 1.25, rw = 0.5;
     int win = 500, warm = 30;
@@ -53,6 +54,7 @@ public class NAORB extends WFL_OO_ORB_Oza {
             switch (kv[0].trim()) {
                 case "damp": damp = v != 0; break;
                 case "rescue": rescue = v != 0; break;
+                case "damppos": dampPositivesOnly = v != 0; break;
                 case "cap": cap = v; break;
                 case "win": win = (int) v; break;
                 case "warm": warm = (int) v; break;
@@ -117,7 +119,7 @@ public class NAORB extends WFL_OO_ORB_Oza {
                 rescued = !Double.isNaN(m1) && p1 >= Math.min(margin * m1, 0.95);
             }
             double conf = confidence(p1, y);
-            if (damp) c = conf;
+            if (damp && !(dampPositivesOnly && y == 0)) c = conf;
             if (rescued) {
                 inst = inst.copy();
                 inst.setClassValue(1);
