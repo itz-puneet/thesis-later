@@ -491,72 +491,101 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
 
     // ============================================================== noise-aware learner (RQ4)
     startSection("Noise-aware online learner");
-    bulletSlide("RQ4: Baseline and Protocol", [
-      [{ text: "Baseline: ", bold: true }, { text: "the published ORB, at its authors' settings and tuned to this data with their own grid search (729 + 12 settings): window 50, threshold 0.3, 40 trees" }],
-      [{ text: "NA-ORB: ", bold: true }, { text: "a subclass of the published learner; with its parts switched off it gives exactly ORB's predictions" }],
-      [{ text: "Development: ", bold: true }, { text: "parts selected in three rounds on 3 tuning projects by a rule fixed in advance" }],
-      [{ text: "Registered test: ", bold: true }, { text: "18 other projects; NA-ORB must beat the tuned ORB on SZZ labels in both MCC and G-mean, and not lose on clean labels" }],
+    bulletSlide("RQ4: Baselines and Protocol", [
+      [{ text: "ORB (tuned): ", bold: true }, { text: "the published ORB tuned to this data with its authors' own grid search (729 + 12 settings): window 50, threshold 0.3, 40 trees" }],
+      [{ text: "ORB-L: ", bold: true }, { text: "ORB (tuned) with log-transformed change metrics; the baseline for every noise-handling part, so that the log transform is not counted as noise handling" }],
+      [{ text: "Development: ", bold: true }, { text: "all settings and noise-rate estimates on 3 tuning projects, by rules fixed in advance" }],
+      [{ text: "Registered tests: ", bold: true }, { text: "18 other projects; beat ORB (tuned) on SZZ labels in MCC and G-mean; the noise part must beat ORB-L in MCC without losing G-mean" }],
     ], { fontSize: 15, gap: 5 });
-    bulletSlide("RQ4: The Proposed Model, NA-ORB", [
-      [{ text: "Log-transformed metrics: ", bold: true }, { text: "the learner receives sign(x) log(1 + |x|) of the 13 numeric change metrics instead of the raw values" }],
-      [{ text: "Confidence of a label: ", bold: true }, { text: "c = probability that the model gives to this label ÷ its mean over the last 200 labels of the same class, limited to [0.05, 1]" }],
-      [{ text: "Damping: ", bold: true }, { text: "each training weight k of ORB becomes 1 + (k − 1) × c; no label is removed" }],
-      [{ text: "Tried and not kept: ", bold: true }, { text: "a limit on the weight and training confidently predicted clean commits as defects (both lowered G-mean)" }],
-    ], { fontSize: 15, gap: 5 });
+    bulletSlide("RQ4: First Version: Log Transform and Damping", [
+      [{ text: "Log transform: ", bold: true }, { text: "sign(x) log(1 + |x|) of the 13 numeric metrics; on the raw scale 94% of commits lie below the first split point the trees consider for LA" }],
+      [{ text: "Damping: ", bold: true }, { text: "training weight k becomes 1 + (k − 1) × c, where c compares the model's support for the label with the recent average for that class" }],
+      [{ text: "Registered result: ", bold: true }, { text: "better than ORB (tuned) on SZZ labels: MCC 0.087 vs 0.028, G-mean 0.479 vs 0.419" }],
+      [{ text: "But: ", bold: true }, { text: "the log transform gives +0.046 MCC on SZZ labels and as much on clean labels; damping adds only +0.007. The gain is not a treatment of the noise" }],
+    ], { fontSize: 14.5, gap: 5 });
+    {
+      const s = newSlide("TITLE_ONLY", "RQ4: How the Noise Reaches the Learner (Tuning Projects)");
+      ruledTable(s, ["Can a wrong SZZ defect label be recognised?", "AUC"], [
+        ["From the change metrics", "0.56"],
+        ["From the size metrics", "0.60"],
+        ["From agreement of the six variants", "0.51"],
+        ["From the number of commits a fix blames", "0.50"],
+      ], [3.6, 0.7], 0.35, 1.0, 11.5, ["left", "center"]);
+      ruledTable(s, ["Labels (AUC, 2nd half)", "Batch", "Online", "Averaged"], [
+        ["SZZ", "0.743", "0.614", "0.709"],
+        ["Reference", "0.728", "0.700", "0.728"],
+      ], [1.8, 0.75, 0.75, 0.9], 5.2, 1.0, 11.5, ["left", "center", "center", "center"]);
+      bulletBox(s, [
+        "Wrong labels look like correct ones: methods that try to find them have little to work with",
+        "A batch model is not hurt by SZZ labels; an online model is, and averaging its parameters over all labels removes most of the loss",
+        "The noise acts mainly by adding variance: the remedy is to average labels, more strongly the noisier they are",
+      ], { x: 0.45, y: 3.0, w: 9.1, h: 2.2 }, 13.5);
+    }
+    bulletSlide("RQ4: NA-ORB: Noise-Scaled Label Smoothing", [
+      [{ text: "Smoothing: ", bold: true }, { text: "each label y becomes q = (1 − a) y + a η, where η is the share of defect labels among the 30 most similar of the last 500 commits" }],
+      [{ text: "Strength: ", bold: true }, { text: "a = r₊ + r₋, the noise share of the label source (0.59 for B-SZZ to 0.80 for L-SZZ), estimated on the tuning projects; a = 0 for clean labels" }],
+      [{ text: "Learning a soft label: ", bold: true }, { text: "each tree learns both labels with ORB's own weights times q and 1 − q; ORB's class balancing is unchanged" }],
+      [{ text: "Development: ", bold: true }, { text: "smoothing with damping gained +0.053 MCC and +0.085 G-mean over ORB-L; neighbour confidence (online CLNI) and posterior relabelling were not eligible" }],
+    ], { fontSize: 14.5, gap: 5 });
     {
       const s = newSlide("TITLE_ONLY", "RQ4: Registered Results of NA-ORB");
-      ruledTable(s, ["Test", "NA-ORB", "Other", "Difference", "Projects", "p (Holm)"], [
-        ["Six SZZ variants, MCC (primary)", "0.087", "0.028", "+0.057", "17/18", "< 0.001"],
-        ["Six SZZ variants, G-mean (primary)", "0.479", "0.419", "+0.059", "16/18", "< 0.001"],
-        ["Each SZZ variant, MCC", "0.069-0.107", "0.005-0.066", "+0.043 to +0.073", "16-17/18", "≤ 0.002"],
-        ["Each SZZ variant, G-mean", "0.452-0.520", "0.389-0.475", "+0.042 to +0.078", "13-16/18", "≤ 0.003"],
-        ["SZZ, vs ORB at authors' settings, MCC", "0.087", "0.016", "+0.070", "17/18", "< 0.001"],
-        ["Reference labels, MCC", "0.125", "0.080", "+0.043", "15/18", "< 0.001"],
-        ["Reference labels, G-mean", "0.458", "0.411", "+0.045", "15/18", "0.002"],
-      ], [2.75, 0.95, 0.95, 1.2, 0.8, 0.8], 0.3, 0.9, 10.5, ["left", "center", "center", "center", "center", "center"]);
+      ruledTable(s, ["Test (six SZZ variants)", "NA-ORB", "Other", "Difference", "Projects", "p (Holm)"], [
+        ["P1: MCC vs ORB (tuned)", "0.095", "0.028", "+0.063", "17/18", "< 0.001"],
+        ["P2: G-mean vs ORB (tuned)", "0.508", "0.419", "+0.083", "18/18", "< 0.001"],
+        ["P3: MCC vs ORB-L", "0.095", "0.080", "+0.009", "13/18", "0.18"],
+        ["P4: G-mean vs ORB-L (not worse)", "0.508", "0.473", "+0.026", "16/18", "< 0.001"],
+        ["N1: fixed smoothing helps more on SZZ", "+0.017", "+0.010", "", "10/18", "0.45"],
+      ], [2.95, 0.9, 0.9, 1.05, 0.85, 0.85], 0.3, 0.9, 11, ["left", "center", "center", "center", "center", "center"]);
       bulletBox(s, [
-        "Against the tuned published ORB unless stated",
-        "Both primary tests pass: the thesis requirement is met",
-        "All 16 secondary tests pass",
-      ], { x: 0.45, y: 3.85, w: 9.1, h: 1.3 }, 13.5);
+        "The thesis requirement is met: NA-ORB beats the tuned ORB in both measures",
+        "The noise part raises the G-mean, but its MCC gain on real SZZ labels (0.009) is not significant",
+        "A fixed amount of smoothing gains almost as much on clean labels",
+      ], { x: 0.45, y: 3.45, w: 9.1, h: 1.7 }, 13.5);
     }
     {
       const s = newSlide("TITLE_ONLY", "RQ4: Results by Label Source");
-      figure(s, "models", 1.55, 0.86, 6.9, 1.956, "MCC and G-mean of ORB, tuned ORB, NA-ORB without damping and NA-ORB (18 test projects)");
+      figure(s, "models", 1.55, 0.86, 6.9, 1.956, "MCC and G-mean of ORB (tuned), ORB-L, ORB-L with damping and NA-ORB (18 test projects)");
       bulletBox(s, [
-        "NA-ORB is the best model for every label source, including the reference labels",
+        "NA-ORB is better than ORB (tuned) for every SZZ variant; most of the distance comes from the log transform",
       ], { x: 0.45, y: 4.85, w: 9.1, h: 0.4 }, 13);
     }
     {
-      const s = newSlide("TITLE_ONLY", "RQ4: Where the Gain Comes From (Exploratory)");
-      figure(s, "noise_advantage", 0.6, 0.9, 8.8, 2.943, "Injected noise: NA-ORB minus tuned ORB (left) and minus NA-ORB without damping (right)");
+      const s = newSlide("TITLE_ONLY", "RQ4: Is the Gain Specific to Noisy Labels?");
+      figure(s, "gain_noise", 0.6, 0.9, 8.8, 2.75, "Gain over ORB-L for each label source, ordered by noise share; fixed smoothing uses 0.72 for all");
       bulletBox(s, [
-        "Log transform: +0.046 MCC on SZZ labels (18/18), and as much on clean labels",
-        "Damping: +0.007 MCC on SZZ labels (13/18, p = 0.009), +0.003 on clean labels; helps against wrong labels, not missing ones",
+        "NA-ORB does not change the reference labels; on SZZ labels it gains 0.01 to 0.02 MCC and 0.01 to 0.04 G-mean",
+        "Fixed smoothing on clean labels: +0.010 MCC, +0.047 G-mean, so part of the gain is not specific to noise",
       ], { x: 0.45, y: 4.3, w: 9.1, h: 0.95 }, 13);
     }
     {
-      const s = newSlide("TITLE_ONLY", "RQ4: The Datasets of ORB's Authors");
-      figure(s, "authors", 0.6, 0.9, 8.8, 2.931, "ORB, tuned ORB and NA-ORB on the ten datasets of Cabral et al., scored with their SZZ labels");
+      const s = newSlide("TITLE_ONLY", "RQ4: Under Injected Noise (Exploratory)");
+      figure(s, "ns_dose", 0.6, 0.9, 8.8, 2.943, "Injected noise, 18 test projects: NA-ORB minus ORB-L (left), ORB-L minus ORB (tuned) (right)");
       bulletBox(s, [
-        "NA-ORB beats ORB at the authors' own settings: MCC 0.322 vs 0.245 (10 of 10 projects), G-mean 0.647 vs 0.599 (9 of 10)",
-        "No reference labels exist there, so this measures agreement with SZZ",
-      ], { x: 0.45, y: 4.3, w: 9.1, h: 0.95 }, 13);
+        "Random noise: smoothing adds +0.019 MCC and +0.026 to +0.029 G-mean at every dose (15-16/18 projects)",
+        "Noise that follows commit size, as SZZ noise does: only +0.007 MCC; similar commits share their errors",
+        "The log transform's gain shrinks as the noise grows: it is not a noise treatment",
+      ], { x: 0.45, y: 4.05, w: 9.1, h: 1.2 }, 12.5);
     }
     {
       const s = newSlide("TITLE_ONLY", "RQ4: What the Model Does, and Its Limits");
-      ruledTable(s, ["Model", "Commits flagged", "Precision", "Recall", "Recall of clean"], [
-        ["ORB (tuned)", "33.7%", "0.097", "0.381", "0.667"],
-        ["NA-ORB", "31.7%", "0.129", "0.475", "0.698"],
-      ], [1.3, 1.4, 1.0, 0.9, 1.4], 0.45, 0.95, 11.5, ["left", "center", "center", "center", "center"]);
+      ruledTable(s, ["Model (SZZ labels)", "Flagged", "Precision", "Recall", "Recall of clean", "Cost of noise"], [
+        ["ORB (tuned)", "33.7%", "0.097", "0.381", "0.667", "0.052"],
+        ["ORB-L", "32.4%", "0.122", "0.462", "0.689", "0.042"],
+        ["NA-ORB", "36.4%", "0.126", "0.536", "0.652", "0.029"],
+      ], [1.75, 0.95, 1.0, 0.9, 1.4, 1.25], 0.45, 0.95, 11.5, ["left", "center", "center", "center", "center", "center"]);
       bulletBox(s, [
-        "NA-ORB flags fewer commits and finds more defects; the cost of the noise falls from 0.052 to 0.037 MCC",
-        "Most of the gain is general (log transform); the noise-related part (damping) is small",
-        "Its lead shrinks under heavy injected noise",
-        "The 18 test projects had been used in earlier work; new projects with reference labels are not yet tested",
-        "Still a weak predictor in absolute terms (MCC 0.087 on SZZ labels)",
-      ], { x: 0.45, y: 1.95, w: 9.1, h: 3.2 }, 14);
+        "Smoothing finds more defects at the same precision; this raises G-mean more than MCC",
+        "Noise rates are estimated once on 3 projects, although they differ widely between projects",
+        "Both versions were tested on the same 18 projects, used earlier in this work",
+        "Still a weak predictor in absolute terms (MCC 0.095 on SZZ labels)",
+      ], { x: 0.45, y: 2.4, w: 9.1, h: 2.8 }, 14);
     }
+    bulletSlide("RQ4: Other Attempts (Tuning Projects, Exploratory)", [
+      [{ text: "Tree and ORB settings: ", bold: true }, { text: "grace period, split confidence, tie threshold, leaf type, 120 trees, weight limits, no boosting: MCC on SZZ labels −0.022 to +0.006" }],
+      [{ text: "Gini splits: ", bold: true }, { text: "robust to symmetric noise in theory; here +0.002 MCC on SZZ labels but +0.035 on clean labels" }],
+      [{ text: "Smoothing towards an averaged model: ", bold: true }, { text: "every clean label gets some defect weight, which ORB's oversampling multiplies; +0.001 MCC" }],
+      [{ text: "First version on the authors' ten datasets: ", bold: true }, { text: "beats ORB at their own settings (MCC 0.322 vs 0.245, 10/10); scored with SZZ labels only" }],
+    ], { fontSize: 14.5, gap: 5 });
 
     // ============================================================== conclusion
     startSection("Conclusion and future work");
@@ -564,13 +593,14 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       [{ text: "RQ1: ", bold: true }, { text: "the labels of all six SZZ variants differ strongly from the reference labels (precision 0.18 to 0.27); the noise is class-conditional and depends on the variant." }],
       [{ text: "RQ2: ", bold: true }, { text: "random k-fold and self-scoring overestimate the MCC (+0.137, up to +0.230); in a realistic online setting four SZZ variants cost ORB 0.054 to 0.062 MCC, B-SZZ nothing." }],
       [{ text: "RQ3: ", bold: true }, { text: "ORB weights defect labels by their number, not their correctness; for the published ORB the loss of genuine defect labels is the costly error." }],
-      [{ text: "RQ4: ", bold: true }, { text: "NA-ORB beats the tuned published ORB on SZZ labels in MCC (0.087 vs 0.028) and G-mean (0.479 vs 0.419), and also on clean labels and the authors' datasets." }],
-      "Most of NA-ORB's gain is not specific to noise, and it has not yet been tested on new projects.",
+      [{ text: "RQ4: ", bold: true }, { text: "NA-ORB beats the tuned published ORB on SZZ labels in MCC (0.095 vs 0.028) and G-mean (0.508 vs 0.419); its noise-scaled smoothing raises G-mean and helps under random noise, but its MCC gain on real SZZ labels is not significant." }],
+      "Wrong SZZ labels cannot be recognised individually; the noise acts on an online learner mainly through variance.",
     ], { fontSize: 14.5, gap: 5 });
 
     bulletSlide("Future Work", [
       [{ text: "New projects: ", bold: true }, { text: "repeat the registered tests of NA-ORB on projects not used so far, if reference labels can be obtained for them" }],
-      [{ text: "Noise-specific gain: ", bold: true }, { text: "study ways of supplying the learner with defect labels that SZZ misses, the costly error for this learner" }],
+      [{ text: "Noise rates per project: ", bold: true }, { text: "estimate each project's noise, e.g. from a small hand-checked sample, to set the smoothing strength" }],
+      [{ text: "Noise that follows the commit: ", bold: true }, { text: "model how SZZ errors depend on the commit, and supply the defect labels SZZ misses" }],
       [{ text: "Published results: ", bold: true }, { text: "clarify with the authors why the release gives slightly lower values than their paper" }],
       [{ text: "Further directions: ", bold: true }, { text: "effort-aware measures and other online learners" }],
       [{ text: "Thesis: ", bold: true }, { text: "write the thesis" }],
@@ -646,7 +676,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
   });
   await buildDeck({
     stage: 2,
-    total: 36,
+    total: 39,
     refKeys: ["cabral", "dacosta", "falessi", "fan", "herbold", "kamei", "mcintosh", "ni", "pornprasit", "rosa", "sliwerski", "wang", "zeng"],
     out: path.join(ROOT, "MTP 2", "presentation", "mtp2_presentation.pptx"),
   });
