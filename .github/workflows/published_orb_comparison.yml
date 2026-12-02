@@ -10,11 +10,11 @@ on:
         type: choice
         options: [pilot, full, analyse-existing]
       dataset:
-        description: 'thesis: reference scoring; authors: release data; paper: native task and evaluator, 30 executions'
+        description: 'thesis: reference scoring; authors: release data; paper: native task and evaluator, 30 executions; repair: Phase 3 repair on 21 projects'
         required: true
         default: thesis
         type: choice
-        options: [thesis, authors, paper]
+        options: [thesis, authors, paper, repair]
       source_run:
         description: 'Completed full run ID, required only for analyse-existing'
         required: false
@@ -45,15 +45,18 @@ jobs:
           python - <<'PY'
           import csv, json, os
           with open('data/processed/phase2_commits.csv') as f:
-              projects = sorted({r['project'] for r in csv.DictReader(f)} - {'commons-scxml', 'opennlp', 'commons-math'})
-          assert len(projects) == 18
+              every = sorted({r['project'] for r in csv.DictReader(f)})
+          projects = sorted(set(every) - {'commons-scxml', 'opennlp', 'commons-math'})
+          assert len(projects) == 18 and len(every) == 21
+          if os.environ['DATASET'] == 'repair':
+              projects = every
           if os.environ['DATASET'] in ('authors', 'paper'):
               projects = ['fabric','jgroups','camel','tomcat','brackets','neutron',
                           'spring-integration','broadleaf','nova','npm']
               if os.environ['DATASET'] == 'authors':
                   projects += ['matplotlib','sentry','wagtail','zulip']
           if os.environ['STAGE'] == 'pilot':
-              projects = ['commons-scxml'] if os.environ['DATASET'] == 'thesis' else ['npm']
+              projects = ['commons-scxml'] if os.environ['DATASET'] in ('thesis', 'repair') else ['npm']
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('matrix=' + json.dumps(projects) + '\n')
           PY
@@ -116,6 +119,7 @@ jobs:
           if [ "$STAGE" = pilot ]; then pilot=(--pilot); fi
           module=experiments.published_orb.compare
           if [ "$DATASET" = authors ]; then module=experiments.published_orb.authors_data; fi
+          if [ "$DATASET" = repair ]; then module=experiments.published_orb.repair; fi
           extra=()
           if [ "$DATASET" = paper ]; then
             module=experiments.published_orb.native_paper
@@ -135,6 +139,8 @@ jobs:
           cols = ['model','mcc_avg','gmean_avg','recall_defect_avg','recall_clean_avg','seconds']
           if os.environ['DATASET'] == 'paper':
               cols = ['model','mcc_avg','paper_gmean_avg','paper_recall_defect_avg','paper_recall_clean_avg','seconds']
+          if os.environ['DATASET'] == 'repair':
+              cols = ['model','condition','seed','mcc_avg','gmean_avg','seconds']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('```text\n' + r[cols].round(4).to_string(index=False) + '\n```\n')
           PY
@@ -178,6 +184,7 @@ jobs:
           module=experiments.published_orb.compare
           if [ "$DATASET" = authors ]; then module=experiments.published_orb.authors_data; fi
           if [ "$DATASET" = paper ]; then module=experiments.published_orb.native_paper; fi
+          if [ "$DATASET" = repair ]; then module=experiments.published_orb.repair; fi
           python -m "$module" --analyse --out results/published_orb/
       - uses: actions/upload-artifact@v4
         continue-on-error: true
