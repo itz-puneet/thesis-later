@@ -8,7 +8,7 @@ on:
         required: true
         default: dev
         type: choice
-        options: [dev, test, repair, authors, rq2, dose]
+        options: [dev, test, repair, authors, rq2, dose, sens]
 
 permissions:
   contents: read

@@ -20,6 +20,10 @@ Experiments (projects x label conditions x seeds x models):
           verification latency scored against the reference and against the
           training labels, chronological-online, and the four cells of the
           latency factorial on the reference labels.
+  sens    Sensitivity of the prequential summary (Phase 2 design): the
+          prequential runs of ORB_default on the seven label sources, 21
+          projects, 10 seeds, summarised with fading factors 0.90 to 0.999 and
+          warm-up exclusions of 0 to 25%.
   dose    The Phase 3 noise injection (4 profiles x 6 doses x 3 delay arms) on
           all 21 projects, 10 seeds, with both published settings run as NAORB
           with every part off (identical predictions, but the mean training
@@ -44,12 +48,14 @@ from experiments.published_orb.repair import conditions as repair_conditions
 from experiments.published_orb.authors_data import PAPER, load_arff, release_events
 from experiments.published_orb.regimes import events_chronological_online, events_factorial, events_latency
 from experiments.run_phase3_noise import DOSES, make_noisy
-from codebase.evaluation.metrics import mcc, gmean
+from codebase.evaluation.metrics import PrequentialTracker, mcc, gmean
 from codebase.noise.injection import load_bias_profiles
 
 MODELS_FILE = Path(__file__).with_name('models.json')
 TUNING = ['commons-scxml', 'opennlp', 'commons-math']
 LABELS = ['oracle', *SZZ_VARIANTS]
+SENS_FADING = [0.90, 0.95, 0.99, 0.995, 0.999]
+SENS_WARMUP = [0.0, 0.05, 0.10, 0.25]
 FACTORIAL = {'A_frozen_immediate': (False, False), 'B_adaptive_immediate': (True, False),
              'C_adaptive_delayed': (True, True), 'D_frozen_delayed': (False, True)}
 
@@ -79,6 +85,8 @@ def plan(experiment):
         conds = [f'{regime}|{source}' for regime in ('preq', 'chrono') for source in LABELS] + \
                 [f'{cell}|factorial' for cell in FACTORIAL]
         return conds, RANDOM_SEEDS, named
+    if experiment == 'sens':
+        return [f'preq|{source}' for source in LABELS], RANDOM_SEEDS, {'ORB_default': models['ORB_default']}
     if experiment == 'dose':
         named = {'ORB_default_instrumented': models['ORB_default'] + '|damp=0',
                  'ORB_tuned_instrumented': models['ORB_tuned'] + '|damp=0',
@@ -128,6 +136,26 @@ def work(experiment, frame, condition, seeds):
                 d = impute_fix_ts(d, labels, seed, base_col='fix_ts')
                 col = 'fix_ts_noisy'
             yield [seed], list(events(d, 'label_cond', col)), standard_score(ref)
+        return
+    if experiment == 'sens':
+        source = condition.split('|')[1]
+        label, fix = ('label_oracle', 'fix_ts') if source == 'oracle' else (f'label_{source}', f'fix_ts_{source}')
+
+        def scorer(pred):
+            out = {}
+            for f in SENS_FADING:
+                tracker = PrequentialTracker(f)
+                for y, p in zip(ref, pred):
+                    tracker.update(int(y), int(p))
+                hist = tracker.history
+                for w in SENS_WARMUP:
+                    k = int(len(hist) * w)
+                    tail = hist[k:]
+                    out[f'mcc_avg_f{f}_w{w}'] = float(np.nanmean([h['mcc'] for h in tail]))
+                    out[f'gmean_avg_f{f}_w{w}'] = float(np.nanmean([h['gmean'] for h in tail]))
+                    out[f'mcc_terminal_f{f}_w{w}'] = float(tail[-1]['mcc'])
+            return out
+        yield seeds, list(events(frame, label, fix)), scorer
         return
     if experiment == 'rq2':
         regime, source = condition.split('|')
@@ -320,7 +348,7 @@ def analyse_test(r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose'], required=True)
+    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose', 'sens'], required=True)
     ap.add_argument('--project')
     ap.add_argument('--upstream', type=Path)
     ap.add_argument('--build', type=Path)
