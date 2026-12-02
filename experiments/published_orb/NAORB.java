@@ -47,6 +47,14 @@ import moa.core.MiscUtils;
  *             rm = P(y = 1 | clean), where P(defect) is estimated as
  *             (eta - rm) / (1 - rp - rm) [0]
  *   rp, rm    noise rates of the label source [0, 0]
+ *   teach=1   use a teacher instead of the neighbours as the estimate eta in
+ *             smooth: an online logistic regression on the standardised
+ *             inputs, learned from the same labels by stochastic gradient
+ *             steps (rate `tlr`, no class weighting, so that it estimates the
+ *             probability of a defect label) and predicting with the average
+ *             of its parameters over all steps; teach=2 uses the mean of the
+ *             teacher and the neighbours [0]
+ *   tlr       learning rate of the teacher [0.05]
  * A soft label is used by training every member on both labels: the given
  * label with weight q_y k and the other label with weight (1 - q_y) k', where k
  * and k' are the learner's own oversampled weights for the two labels. The
@@ -75,6 +83,10 @@ public class NAORB extends WFL_OO_ORB_Oza {
     long nSeen = 0;
     final double[] runMean = new double[14], runM2 = new double[14];
     public long nSoft = 0;
+    int teach = 0;
+    double tlr = 0.05;
+    final double[] tw = new double[15], twAvg = new double[15];
+    long tSteps = 0;
 
     @SuppressWarnings("unchecked")
     public NAORB(String spec) {
@@ -102,6 +114,8 @@ public class NAORB extends WFL_OO_ORB_Oza {
                 case "post": post = v != 0; break;
                 case "rp": rp = v; break;
                 case "rm": rm = v; break;
+                case "teach": teach = (int) v; break;
+                case "tlr": tlr = v; break;
                 default: throw new IllegalArgumentException("Unknown part " + kv[0]);
             }
         }
@@ -146,17 +160,18 @@ public class NAORB extends WFL_OO_ORB_Oza {
         return Math.max(c, minc);
     }
 
-    /** Share of defect labels among the nearest recent examples (NaN while warming up);
-     * afterwards the example joins the window. Also returns the window's defect share in base[0]. */
-    double neighbourDefectShare(Instance inst, double[] base) {
+    /** Estimates used by the neighbourhood parts, computed before the example is learned:
+     * est[0] = share of defect labels among the nearest recent examples, est[1] = share in the
+     * whole window, est[2] = teacher's probability of a defect label (NaN while warming up or
+     * when the part is off). Afterwards the example joins the window and the teacher learns it. */
+    double[] labelEstimates(Instance inst) {
         double[] x = new double[14];
         for (int j = 0; j < 14; j++) x[j] = inst.value(j);
         int y = (int) inst.classValue();
-        double eta = Double.NaN;
-        base[0] = Double.NaN;
-        if (nbX.size() >= warm) {
-            double[] sd = new double[14];
-            for (int j = 0; j < 14; j++) sd[j] = Math.sqrt(runM2[j] / Math.max(nSeen - 1, 1)) + 1e-9;
+        double[] est = {Double.NaN, Double.NaN, Double.NaN};
+        double[] sd = new double[14];
+        for (int j = 0; j < 14; j++) sd[j] = Math.sqrt(runM2[j] / Math.max(nSeen - 1, 1)) + 1e-9;
+        if (knn > 0 && nbX.size() >= warm) {
             double[] dist = new double[nbX.size()];
             int[] lab = new int[nbX.size()];
             int r = 0;
@@ -171,8 +186,20 @@ public class NAORB extends WFL_OO_ORB_Oza {
             Arrays.sort(order, (a, b) -> Double.compare(dist[a], dist[b]));
             int k = Math.min(knn, order.length), pos = 0;
             for (int i = 0; i < k; i++) pos += lab[order[i]];
-            eta = (double) pos / k;
-            base[0] = (double) nbPositives / nbY.size();
+            est[0] = (double) pos / k;
+            est[1] = (double) nbPositives / nbY.size();
+        }
+        if (teach > 0 && nSeen >= warm) {
+            // The teacher starts once the running means and variances rest on `warm` examples;
+            // inputs use a spread of at least 0.1 and are limited to [-10, 10].
+            double[] z = new double[15];
+            for (int j = 0; j < 14; j++) z[j] = Math.max(-10, Math.min(10, (x[j] - runMean[j]) / Math.max(sd[j], 0.1)));
+            z[14] = 1.0;
+            if (tSteps >= warm) est[2] = sigmoid(dot(twAvg, z));
+            double p = sigmoid(dot(tw, z));
+            for (int j = 0; j < 15; j++) tw[j] -= tlr * ((p - y) * z[j] + 1e-3 * tw[j]);
+            tSteps++;
+            for (int j = 0; j < 15; j++) twAvg[j] += (tw[j] - twAvg[j]) / tSteps;
         }
         nSeen++;
         for (int j = 0; j < 14; j++) {
@@ -180,9 +207,19 @@ public class NAORB extends WFL_OO_ORB_Oza {
             runMean[j] += d / nSeen;
             runM2[j] += d * (x[j] - runMean[j]);
         }
-        nbX.addLast(x); nbY.addLast(y); nbPositives += y;
-        if (nbX.size() > nwin) { nbX.removeFirst(); nbPositives -= nbY.removeFirst(); }
-        return eta;
+        if (knn > 0) {
+            nbX.addLast(x); nbY.addLast(y); nbPositives += y;
+            if (nbX.size() > nwin) { nbX.removeFirst(); nbPositives -= nbY.removeFirst(); }
+        }
+        return est;
+    }
+
+    static double sigmoid(double v) { return 1.0 / (1.0 + Math.exp(-v)); }
+
+    static double dot(double[] a, double[] b) {
+        double s = 0;
+        for (int i = 0; i < a.length; i++) s += a[i] * b[i];
+        return s;
     }
 
     /** Oversampled weight the published learner gives to one member for label y. */
@@ -204,13 +241,15 @@ public class NAORB extends WFL_OO_ORB_Oza {
         int given = (int) inst.classValue();
         double q = given;  // probability that the training label is "defect"
         double nc = 1.0;   // neighbour confidence
-        if (knn > 0) {
-            double[] base = new double[1];
-            double eta = neighbourDefectShare(inst, base);
+        if (knn > 0 || teach > 0) {
+            double[] est = labelEstimates(inst);
+            double[] base = {est[1]};
+            double eta = teach == 0 ? est[0] : teach == 1 ? est[2]
+                       : Double.isNaN(est[0]) ? est[2] : Double.isNaN(est[2]) ? est[0] : (est[0] + est[2]) / 2;
             if (!Double.isNaN(eta)) {
-                if (nconf) {
-                    double ratio = given == 1 ? eta / Math.max(base[0], 1e-6)
-                                              : (1 - eta) / Math.max(1 - base[0], 1e-6);
+                if (nconf && !Double.isNaN(est[0])) {
+                    double ratio = given == 1 ? est[0] / Math.max(base[0], 1e-6)
+                                              : (1 - est[0]) / Math.max(1 - base[0], 1e-6);
                     nc = Math.max(Math.min(ratio, 1.0), minc);
                 }
                 if (smooth > 0) q = (1 - smooth) * given + smooth * eta;

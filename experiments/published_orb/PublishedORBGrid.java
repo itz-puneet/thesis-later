@@ -19,8 +19,10 @@ import moa.core.Utils;
  * are identical to the bridge's for the default settings.
  *
  * Usage: java PublishedORBGrid configs.txt seed[,seed...] < events
- * configs.txt: one "ws;th;l0;l1;m;n|ensemble|theta[|NAORB parts]" per line; with a
- * fourth field the run uses NAORB with those parts instead of the published learner.
+ * configs.txt: one "ws;th;l0;l1;m;n|ensemble|theta[|NAORB parts[|tree options]]" per
+ * line; with a fourth field the run uses NAORB with those parts instead of the
+ * published learner, and a fifth field replaces the options of the Hoeffding trees
+ * (for example "trees.HoeffdingTree -g 1000").
  * Output: one "configIndex,seed,bits,rescued,meanPositiveWeight" line per run,
  * bits = predictions as 0/1.
  */
@@ -70,6 +72,7 @@ public class PublishedORBGrid {
                 model.ensembleSizeOption.setValue(Integer.parseInt(cfg[1]));
                 model.theta.setValue(Double.parseDouble(cfg[2]));
                 model.paramORB.setValue(cfg[0]);
+                if (cfg.length > 4) model.baseLearnerOption.setValueViaCLIString(cfg[4]);
                 model.setModelContext(new InstancesHeader(schema));
                 model.prepareForUse();
                 // This release randomises the seed in prepareForUse; set it afterwards.

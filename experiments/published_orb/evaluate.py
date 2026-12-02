@@ -43,6 +43,10 @@ Experiments (projects x label conditions x seeds x models):
           conditional flips (symmetric and mid profiles) and size-dependent
           flips with the mid profile's rates (mid_size), 6 doses, real-latency
           arm, 10 seeds, ORB_tuned, ORB_L and NAORB_S.
+  nsexplore  Exploratory settings tried while looking for a noise-specific
+          gain (models.json["explore"]: tree options, weight limits, boosting
+          off, teacher smoothing) with ORB_L and NAORB_S, on the three tuning
+          projects, the seven label sources, 2 seeds.
 
 Named settings live in models.json next to this file. Every job first checks
 that the batch driver gives the bridge's predictions for ORB_default, and that
@@ -89,7 +93,7 @@ def repair_conditions(frame):
 def projects(experiment):
     data = pd.read_csv(ROOT / 'data/processed/phase2_commits.csv', usecols=['project'])
     every = sorted(data.project.unique())
-    if experiment in ('dev', 'nsdev'):
+    if experiment in ('dev', 'nsdev', 'nsexplore'):
         return TUNING
     if experiment == 'test':
         return [p for p in every if p not in TUNING]
@@ -111,6 +115,9 @@ def plan(experiment):
     if experiment == 'nsdev':
         named = {'ORB_L': models['ORB_L'], **models['smooth_dev'], **models['smooth_controls']}
         return LABELS, RANDOM_SEEDS[:3], named
+    if experiment == 'nsexplore':
+        named = {'ORB_L': models['ORB_L'], 'NAORB_S': models['NAORB_S'], **models['explore']}
+        return LABELS, RANDOM_SEEDS[:2], named
     if experiment == 'nstest':
         named = {k: models[k] for k in ('ORB_tuned', 'ORB_L', 'NAORB', 'NAORB_S', 'NAORB_S_control')}
         return LABELS, RANDOM_SEEDS, named
@@ -160,7 +167,7 @@ def plain_score(truth, train, start):
 def work(experiment, frame, condition, seeds):
     """Yield (seeds, stream, scorer) for one condition; noisy or imputed labels need one stream per seed."""
     ref = frame.label_oracle.to_numpy(dtype=int)
-    if experiment in ('dev', 'test', 'nsdev', 'nstest'):
+    if experiment in ('dev', 'test', 'nsdev', 'nstest', 'nsexplore'):
         label, fix = ('label_oracle', 'fix_ts') if condition == 'oracle' else (f'label_{condition}', f'fix_ts_{condition}')
         yield seeds, list(events(frame, label, fix)), standard_score(ref)
         return
@@ -528,7 +535,7 @@ def analyse_ns_test(r):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose', 'sens',
-                                             'nsdev', 'nstest', 'nsdose'], required=True)
+                                             'nsdev', 'nstest', 'nsdose', 'nsexplore'], required=True)
     ap.add_argument('--project')
     ap.add_argument('--upstream', type=Path)
     ap.add_argument('--build', type=Path)

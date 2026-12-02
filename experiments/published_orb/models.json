@@ -32,5 +32,21 @@
   "X_fixed_k50": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=50;smooth=0.72"
  },
  "NAORB_S": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth={alpha_lin}",
- "NAORB_S_control": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth=0.72"
+ "NAORB_S_control": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth=0.72",
+ "explore": {
+  "grace_1000": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0|trees.HoeffdingTree -g 1000",
+  "grace_5000": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0|trees.HoeffdingTree -g 5000",
+  "split_confidence_1e-12": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0|trees.HoeffdingTree -c 1e-12",
+  "tie_0.01": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0|trees.HoeffdingTree -t 0.01",
+  "majority_leaves": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0|trees.HoeffdingTree -l MC",
+  "gini": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0|trees.HoeffdingTree -s GiniSplitCriterion",
+  "trees_120": "50;0.3;10;12;1.5;3|120|0.99|log=1;damp=0;rescue=0;cap=0",
+  "limit_2": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=2",
+  "limit_4": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=4",
+  "no_boosting": "50;0.3;0;0;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0",
+  "window_500": "500;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0",
+  "decay_0.999": "50;0.3;10;12;1.5;3|40|0.999|log=1;damp=0;rescue=0;cap=0",
+  "teacher": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;teach=1;smooth={alpha_lin}",
+  "teacher_and_neighbours": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;teach=2;smooth={alpha_lin}"
+ }
 }
