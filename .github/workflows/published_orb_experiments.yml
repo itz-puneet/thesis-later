@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       experiment:
-        description: 'nsdev: noise-handling candidates on the tuning projects; dev: NAORB candidates on the tuning projects; test: registered test on 18 projects; repair: repair conditions on 21 projects; authors: the paper datasets; rq2: online settings of Phase 2; dose: Phase 3 noise injection'
+        description: 'nsdev: noise-handling candidates on the tuning projects; nstest: registered test of NAORB_S; nsdose: injected noise incl. size-dependent; dev: NAORB candidates on the tuning projects; test: registered test on 18 projects; repair: repair conditions on 21 projects; authors: the paper datasets; rq2: online settings of Phase 2; dose: Phase 3 noise injection'
         required: true
         default: dev
         type: choice
-        options: [dev, test, repair, authors, rq2, dose, sens, nsdev]
+        options: [dev, test, repair, authors, rq2, dose, sens, nsdev, nstest, nsdose]
 
 permissions:
   contents: read

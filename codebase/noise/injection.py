@@ -6,6 +6,11 @@ Injects synthetic label noise into oracle labels under two model families:
   asymmetric(dose, rho0, rho1) -- class-conditional flips whose FP:FN ratio
                                   matches a measured SZZ bias profile, scaled
                                   so total expected flip mass == dose
+  size_dependent(dose, size, rho0, rho1)
+                               -- the same class-conditional rates on average,
+                                  but false alarms concentrated in large
+                                  commits and missed defects in small ones,
+                                  as with real SZZ labels
 
 Profiles come from phase1_bias.json (measured on the SAME label universe as
 Phase 2 after the NaN fix). Recommended three-profile sweep:
@@ -61,12 +66,41 @@ DOSES = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30]
 PROFILE_SOURCES = {"fp_heavy": "BSZZ", "mid": "RASZZ", "fn_heavy": "LSZZ"}
 
 
+def size_dependent_noise(y: np.ndarray, dose: float, size: np.ndarray,
+                         rho0: float, rho1: float, seed: int) -> np.ndarray:
+    """Class-conditional flips with the FP:FN ratio (rho0, rho1), where a clean
+    commit's flip probability grows with its size percentile u (factor
+    u / mean u of the clean commits) and a defect's falls with it (factor
+    (1 - u) / mean (1 - u) of the defects). The factors average 1 within each
+    class, so apart from clipping at 1 the class-level rates and the expected
+    flipped fraction are those of asymmetric_noise; only the allocation across
+    commits differs."""
+    rng = np.random.default_rng(seed)
+    y = np.asarray(y, dtype=int).copy()
+    u = (pd.Series(np.asarray(size, dtype=float)).rank(method="average").to_numpy() - 0.5) / len(y)
+    p1 = float((y == 1).mean())
+    base = rho0 * (1.0 - p1) + rho1 * p1
+    s = dose / max(base, 1e-9)
+    f0 = u / max(u[y == 0].mean(), 1e-9) if (y == 0).any() else u
+    f1 = (1 - u) / max((1 - u)[y == 1].mean(), 1e-9) if (y == 1).any() else 1 - u
+    r0 = np.clip(s * rho0 * f0, 0, 1)
+    r1 = np.clip(s * rho1 * f1, 0, 1)
+    v = rng.random(len(y))
+    flip = ((y == 0) & (v < r0)) | ((y == 1) & (v < r1))
+    y[flip] = 1 - y[flip]
+    return y
+
+
 def make_noisy(y: np.ndarray, profile: str, dose: float, seed: int,
-               profiles: dict) -> np.ndarray:
-    """Flip `dose` of the labels: uniformly ("symmetric") or with the FP:FN
-    ratio of the SZZ variant named in PROFILE_SOURCES."""
+               profiles: dict, size: np.ndarray | None = None) -> np.ndarray:
+    """Flip `dose` of the labels: uniformly ("symmetric"), with the FP:FN
+    ratio of the SZZ variant named in PROFILE_SOURCES, or with that ratio and
+    size-dependent allocation ("<profile>_size", needs `size`)."""
     if profile == "symmetric":
         return symmetric_noise(y, dose, seed)
+    if profile.endswith("_size"):
+        rho0, rho1 = profiles[PROFILE_SOURCES[profile[:-5]]]
+        return size_dependent_noise(y, dose, size, rho0, rho1, seed)
     rho0, rho1 = profiles[PROFILE_SOURCES[profile]]
     return asymmetric_noise(y, dose, rho0, rho1, seed)
 

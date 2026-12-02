@@ -35,6 +35,14 @@ Experiments (projects x label conditions x seeds x models):
           models.json["smooth_dev"] and the controls in
           models.json["smooth_controls"]. Noise placeholders in a setting are
           filled with the label source's rates from noise_rates.json.
+  nstest  The registered test of the selected noise-handling model NAORB_S: the
+          18 reporting projects, the seven label sources, 10 seeds, ORB_tuned,
+          ORB_L, NAORB (log transform and damping), NAORB_S and its control
+          NAORB_S_control (the same smoothing strength for every source).
+  nsdose  Injected noise on the 18 reporting projects: random class-
+          conditional flips (symmetric and mid profiles) and size-dependent
+          flips with the mid profile's rates (mid_size), 6 doses, real-latency
+          arm, 10 seeds, ORB_tuned, ORB_L and NAORB_S.
 
 Named settings live in models.json next to this file. Every job first checks
 that the batch driver gives the bridge's predictions for ORB_default, and that
@@ -87,6 +95,8 @@ def projects(experiment):
         return [p for p in every if p not in TUNING]
     if experiment == 'authors':
         return list(PAPER)
+    if experiment in ('nstest', 'nsdose'):
+        return [p for p in every if p not in TUNING]
     return every
 
 
@@ -101,6 +111,13 @@ def plan(experiment):
     if experiment == 'nsdev':
         named = {'ORB_L': models['ORB_L'], **models['smooth_dev'], **models['smooth_controls']}
         return LABELS, RANDOM_SEEDS[:3], named
+    if experiment == 'nstest':
+        named = {k: models[k] for k in ('ORB_tuned', 'ORB_L', 'NAORB', 'NAORB_S', 'NAORB_S_control')}
+        return LABELS, RANDOM_SEEDS, named
+    if experiment == 'nsdose':
+        named = {k: models[k] for k in ('ORB_tuned', 'ORB_L', 'NAORB_S')}
+        conds = [f'{p}|{d}|real' for p in ('symmetric', 'mid', 'mid_size') for d in DOSES]
+        return conds, RANDOM_SEEDS, named
     if experiment == 'rq2':
         named = {k: models[k] for k in ('ORB_default', 'ORB_tuned')}
         conds = [f'{regime}|{source}' for regime in ('preq', 'chrono') for source in LABELS] + \
@@ -143,7 +160,7 @@ def plain_score(truth, train, start):
 def work(experiment, frame, condition, seeds):
     """Yield (seeds, stream, scorer) for one condition; noisy or imputed labels need one stream per seed."""
     ref = frame.label_oracle.to_numpy(dtype=int)
-    if experiment in ('dev', 'test', 'nsdev'):
+    if experiment in ('dev', 'test', 'nsdev', 'nstest'):
         label, fix = ('label_oracle', 'fix_ts') if condition == 'oracle' else (f'label_{condition}', f'fix_ts_{condition}')
         yield seeds, list(events(frame, label, fix)), standard_score(ref)
         return
@@ -205,8 +222,9 @@ def work(experiment, frame, condition, seeds):
     # dose: profile|dose|arm
     profile, dose, arm = condition.split('|')
     profiles = load_bias_profiles(str(ROOT / 'phase1_bias.json'))
+    size = (frame.la + frame.ld).to_numpy(dtype=float)
     for seed in seeds:
-        noisy = make_noisy(ref, profile, float(dose), seed, profiles)
+        noisy = make_noisy(ref, profile, float(dose), seed, profiles, size)
         d = frame.copy()
         d['label_noisy'] = noisy
         fixcol = None
@@ -412,10 +430,105 @@ def analyse_test(r):
     return t, met
 
 
+NI_MARGIN_NS = 0.01
+
+
+def analyse_ns_test(r):
+    """Registered analysis of nstest, fixed before the nstest run.
+
+    Unit: project (18); seeds averaged within a project; "SZZ" is the mean over
+    the six SZZ label sets within a project. All predictions are scored
+    against the reference labels.
+
+    Primary family (Holm over 4):
+      P1, P2  NAORB_S is better than ORB_tuned on SZZ labels in MCC and in
+              G-mean (two-sided Wilcoxon signed-rank). This is the thesis
+              requirement.
+      P3      NAORB_S is better than ORB_L on SZZ labels in MCC (two-sided
+              Wilcoxon): the gain comes from the noise-handling part, not from
+              the log transform.
+      P4      NAORB_S is not worse than ORB_L on SZZ labels in G-mean by more
+              than 0.01 (one-sided Wilcoxon of the difference plus 0.01).
+    The model meets the requirement and the noise claim only if all four are
+    significant at 0.05 after Holm, with positive Hodges-Lehmann estimates for
+    P1 to P3.
+    Noise-specificity family (Holm over 2):
+      N1      The control (one smoothing strength for every label source) gains
+              more MCC over ORB_L on SZZ labels than on the reference labels
+              (one-sided Wilcoxon of the paired difference of gains).
+      N2      Within a project, NAORB_S's MCC gain over ORB_L across the six
+              SZZ label sets increases with their noise share rp + rm from
+              noise_rates.json (Spearman correlation per project; one-sided
+              Wilcoxon that the 18 correlations exceed 0).
+    Secondary family (Holm over 14): NAORB_S vs ORB_L on each SZZ label set in
+    MCC and G-mean (12); NAORB_S vs NAORB (log transform and damping) on SZZ
+    labels in MCC and G-mean (2). On the reference labels NAORB_S must give
+    ORB_L's predictions exactly (no noise, no smoothing); this is checked.
+    """
+    from scipy.stats import spearmanr, wilcoxon
+    from codebase.evaluation.metrics import paired_effect
+    from experiments.run_phase2_impact import _holm
+    from experiments.published_orb.noise_rates import load as load_rates
+    ref_runs = r[r.condition == 'oracle'].set_index(['project', 'seed'])
+    same = (ref_runs[ref_runs.model == 'NAORB_S'].sort_index()[['tp', 'fp', 'tn', 'fn']].to_numpy()
+            == ref_runs[ref_runs.model == 'ORB_L'].sort_index()[['tp', 'fp', 'tn', 'fn']].to_numpy()).all()
+    per = r.groupby(['model', 'project', 'condition'])[['mcc_avg', 'gmean_avg']].mean()
+    szz = per[per.index.get_level_values('condition') != 'oracle'].groupby(['model', 'project']).mean()
+
+    def view(model, condition):
+        f = szz if condition == 'SZZ' else per.xs(condition, level='condition')
+        return f.loc[model].sort_index()
+
+    rows = []
+
+    def add(family, test, x, y, a, b, condition, metric, kind='superiority', p=None):
+        e = paired_effect(x.to_numpy(), y.to_numpy())
+        if p is None:
+            p = e['p_value']
+            if kind == 'non_inferiority':
+                p = float(wilcoxon(x.to_numpy() - y.to_numpy() + NI_MARGIN_NS, alternative='greater').pvalue)
+            if kind == 'greater':
+                p = float(wilcoxon(x.to_numpy() - y.to_numpy(), alternative='greater').pvalue)
+        rows.append(dict(family=family, test=test, model_a=a, model_b=b, condition=condition, metric=metric,
+                         kind=kind, n=len(x), mean_a=float(x.mean()), mean_b=float(y.mean()),
+                         projects_better=int((x > y).sum()), hodges_lehmann=e['hodges_lehmann'],
+                         ci_low=e['ci_low'], ci_high=e['ci_high'], rank_biserial=e['rank_biserial'], p=p))
+
+    def pair(family, test, a, b, condition, metric, kind='superiority'):
+        x, y = view(a, condition)[metric], view(b, condition)[metric]
+        add(family, test, x, y.loc[x.index], a, b, condition, metric, kind)
+
+    pair('primary', 'P1', 'NAORB_S', 'ORB_tuned', 'SZZ', 'mcc_avg')
+    pair('primary', 'P2', 'NAORB_S', 'ORB_tuned', 'SZZ', 'gmean_avg')
+    pair('primary', 'P3', 'NAORB_S', 'ORB_L', 'SZZ', 'mcc_avg')
+    pair('primary', 'P4', 'NAORB_S', 'ORB_L', 'SZZ', 'gmean_avg', kind='non_inferiority')
+    gain_szz = view('NAORB_S_control', 'SZZ').mcc_avg - view('ORB_L', 'SZZ').mcc_avg
+    gain_ref = view('NAORB_S_control', 'oracle').mcc_avg - view('ORB_L', 'oracle').mcc_avg
+    add('noise', 'N1', gain_szz, gain_ref.loc[gain_szz.index], 'control gain on SZZ', 'control gain on reference',
+        'SZZ vs oracle', 'mcc_avg', kind='greater')
+    share = {v: d['rp'] + d['rm'] for v, d in load_rates().items() if v in SZZ_VARIANTS}
+    gains = (per.loc['NAORB_S'].mcc_avg - per.loc['ORB_L'].mcc_avg).unstack('condition')[list(SZZ_VARIANTS)]
+    rho = gains.apply(lambda g: spearmanr([share[v] for v in SZZ_VARIANTS], g.to_numpy())[0], axis=1).fillna(0.0)
+    add('noise', 'N2', rho, rho * 0, 'Spearman(noise share, gain)', 'zero', 'SZZ variants', 'mcc_avg', kind='greater')
+    for v in SZZ_VARIANTS:
+        for metric in ('mcc_avg', 'gmean_avg'):
+            pair('secondary', f'S_{v}_{metric}', 'NAORB_S', 'ORB_L', v, metric)
+    for metric in ('mcc_avg', 'gmean_avg'):
+        pair('secondary', f'D_{metric}', 'NAORB_S', 'NAORB', 'SZZ', metric)
+    t = pd.DataFrame(rows)
+    t['p_holm'] = np.nan
+    for family in ('primary', 'noise', 'secondary'):
+        m = t.family == family
+        t.loc[m, 'p_holm'] = _holm(t.loc[m, 'p'].to_numpy())
+    prim = t[t.family == 'primary']
+    met = bool((prim.p_holm < 0.05).all() and (prim[prim.test != 'P4'].hodges_lehmann > 0).all())
+    return t, met, bool(same)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose', 'sens', 'nsdev'],
-                    required=True)
+    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose', 'sens',
+                                             'nsdev', 'nstest', 'nsdose'], required=True)
     ap.add_argument('--project')
     ap.add_argument('--upstream', type=Path)
     ap.add_argument('--build', type=Path)
@@ -442,6 +555,11 @@ def main():
             t.to_csv(a.out / 'nsdev_selection.csv')
             print(t.round(4).to_string())
             print('SELECTED_JSON ' + json.dumps(dict(model=t.index[0], eligible=bool(t.iloc[0].eligible))))
+        if a.experiment == 'nstest':
+            t, met, same = analyse_ns_test(r)
+            t.to_csv(a.out / 'nstest_results.csv', index=False)
+            print(t.drop(columns=['kind']).round(4).to_string(index=False))
+            print('REQUIREMENT_MET_JSON ' + json.dumps(dict(met=met, reference_identical=same)))
         if a.experiment == 'test':
             t, met = analyse_test(r)
             t.to_csv(a.out / 'test_results.csv', index=False)

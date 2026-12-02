@@ -25,7 +25,7 @@ from codebase.noise.injection import DOSES, load_bias_profiles, make_noisy
 from experiments.published_orb.stream import ROOT
 
 TUNING = ('commons-scxml', 'opennlp', 'commons-math')
-PROFILES = ('symmetric', 'fp_heavy', 'mid', 'fn_heavy')
+PROFILES = ('symmetric', 'fp_heavy', 'mid', 'fn_heavy', 'mid_size')
 OUT = Path(__file__).with_name('noise_rates.json')
 
 
@@ -47,9 +47,11 @@ def estimate():
         for dose in DOSES:
             parts = []
             for project in TUNING:
-                ref = tuning.loc[tuning.project == project, 'label_oracle'].to_numpy(dtype=int)
+                rows = tuning[tuning.project == project].sort_values('author_ts')
+                ref = rows.label_oracle.to_numpy(dtype=int)
+                size = (rows.la + rows.ld).to_numpy(dtype=float)
                 for seed in RANDOM_SEEDS:
-                    parts.append((ref, make_noisy(ref, profile, dose, seed, profiles)))
+                    parts.append((ref, make_noisy(ref, profile, dose, seed, profiles, size)))
             ref = np.concatenate([a for a, _ in parts])
             noisy = np.concatenate([b for _, b in parts])
             out[f'{profile}|{dose}'] = rates(ref, noisy)
