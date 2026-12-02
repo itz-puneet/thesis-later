@@ -1,8 +1,8 @@
 # Results with the published ORB and NAORB
 
-Summary of the experiments of 2 December 2026, which replace every online-learner
-result of the thesis with Cabral et al.'s published ORB (archived V1.1 binaries) and
-the new model NAORB built on it. How the published learner differs from the earlier
+Summary of the experiments of 2 and 3 December 2026, which replace every
+online-learner result of the thesis with Cabral et al.'s published ORB (archived V1.1
+binaries) and the models NAORB and NAORB_S built on it. How the published learner differs from the earlier
 re-implementation, and the reproduction of the paper's Table II, are in
 `published_orb_vs_reimplementation.md`. All runs were on GitHub Actions; every job
 first checked that the batch driver reproduces the bridge and that NAORB with every
@@ -159,6 +159,64 @@ labels, fitted over doses where genuine defect labels remain:
   costly error is missing defect labels (per flipped label) and removing B-SZZ's
   false positives does not help; the earlier claim that false positives cause the
   loss held only for the re-implementation.
-- RQ4: NAORB meets the requirement in the registered test and on the authors'
-  datasets. Its gain is mostly general (the log transform); damping is the
-  noise-related part and is small. The test projects had been used in earlier work.
+- RQ4: the first version (NAORB) meets the requirement in its registered test and on
+  the authors' datasets, but its gain is mostly general (the log transform). The
+  final model NAORB_S (section below) adds noise-scaled label smoothing; it meets the
+  requirement against ORB_tuned, raises G-mean over ORB_L, and its MCC gain over
+  ORB_L on real SZZ labels is not significant. The test projects had been used in
+  earlier work.
+
+## Noise-handling part: NAORB_S (3 December 2026)
+
+The baseline for every noise-handling part is ORB_L (ORB_tuned with log inputs, the
+same as NAORB_log_only), so that the log transform is not counted as noise handling.
+Noise rates of each label source (missed defects rp, false alarms rm) were estimated
+on the tuning projects only (`noise_rates.py`, `noise_rates.json`).
+
+**Diagnostics** (`noise_diagnostics.py`, tuning projects). Wrong SZZ defect labels
+cannot be told apart from correct ones: AUC 0.557 from all metrics, 0.597 from size,
+0.510 from variant agreement, 0.504 from commits blamed per fix, 0.548 from fix
+latency. Among SZZ clean labels the hidden defects are found with AUC 0.73, the same
+as a plain defect model (0.740). A logistic model ranks the second half of a project
+as well with SZZ labels as with reference labels in batch (0.743 vs 0.728), but online
+it loses (0.614 vs 0.700); averaging its parameters removes most of the loss (0.709 vs
+0.728). The noise acts mainly through variance.
+
+**Development** (`nsdev`, run 46958879839, rule `select_smooth_dev` committed in
+51c3e56 before the run). Gains over ORB_L on SZZ labels (MCC / G-mean): smoothing
+k = 30 with damping +0.053 / +0.085 (selected), smoothing k = 30 +0.048 / +0.078,
+other smoothing variants +0.031 to +0.046 MCC, damping +0.005 / +0.006; neighbour
+confidence (online CLNI) and posterior relabelling not eligible. Controls with a fixed
+strength 0.72 gain +0.014 to +0.018 MCC on the reference labels.
+
+**Registered test** (`nstest`, run 46960133324, analysis `analyse_ns_test` committed
+in 568b680 before selection; model registered in ead5b3b). Results:
+`results/published_orb_nstest/`.
+
+| Test | NAORB_S | Other | HL [95% CI] | Projects | Holm |
+|---|---|---|---|---|---|
+| P1: MCC vs ORB_tuned | 0.095 | 0.028 | +0.063 [+0.041, +0.088] | 17/18 | < 0.001 |
+| P2: G-mean vs ORB_tuned | 0.508 | 0.419 | +0.083 [+0.061, +0.108] | 18/18 | < 0.001 |
+| P3: MCC vs ORB_L | 0.095 | 0.080 | +0.009 [-0.002, +0.019] | 13/18 | 0.18 |
+| P4: G-mean vs ORB_L (margin 0.01) | 0.508 | 0.473 | +0.026 [+0.013, +0.041] | 16/18 | < 0.001 |
+| N1: control gains more on SZZ than reference | +0.017 | +0.010 | | 10/18 | 0.45 |
+| N2: gain rises with variant noise share | rho 0.17 | | | | 0.20 |
+
+The thesis requirement is met; the noise claim in MCC (P3) and the two specificity
+tests are not. The registered check "reference predictions identical" compared NAORB_S
+with ORB_L by mistake; NAORB_S keeps damping, and its reference-label predictions are
+identical to NAORB's (checked for every project and seed). The development gain came
+mostly from the two small tuning projects (scxml +0.080, opennlp +0.069, math +0.008).
+
+**Injected noise** (`nsdose`, run 46960142105, exploratory, `nsdose_tests.csv`).
+NAORB_S - ORB_L over all doses: symmetric +0.018 MCC / +0.026 G-mean (16/18), RA-SZZ
+rates +0.019 / +0.029 (15-16/18), size-dependent +0.007 (p 0.06) / +0.012. The gain is
+present at every dose and does not grow with it. The log-transform gain shrinks with
+random noise (per-project trend -0.69, p 0.004). Size-dependent noise barely lowers
+ORB_L (0.113 -> 0.109 MCC).
+
+**Exploratory settings** (`nsexplore`, run 46966156795, 2 seeds, tuning projects).
+Tree options, weight limits, no boosting, window 500, decay 0.999: SZZ MCC -0.022 to
++0.006 over ORB_L. Gini splits +0.002 on SZZ labels, +0.035 on reference labels.
+Smoothing towards an averaged online logistic regression +0.001 (flags 48% of
+commits), towards its mean with the neighbours +0.015; NAORB_S +0.054 in the same run.
