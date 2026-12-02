@@ -149,14 +149,16 @@ def ladder(r):
     ax.set_xticks(x)
     ax.set_xticklabels([b[0] for b in bars], fontsize=8)
     ax.set_ylabel("MCC")
-    ax.set_ylim(0, 0.47)
+    ax.set_ylim(-0.02, 0.47)
+    ax.axhline(0, color="k", lw=0.7)
     ax.grid(axis="x", visible=False)
     save(fig, "ladder")
 
 
 if __name__ == "__main__":
     commits = pd.read_csv(ROOT / "data/processed/phase2_commits.csv")
-    results = pd.read_csv(ROOT / "results/phase2/phase2_results.csv")
+    # Phase 2 results with the published ORB (experiments/published_orb/phase2_tables.py)
+    results = pd.read_csv(ROOT / "results/published_orb_phase2/phase2_results.csv")
     bias = json.load(open(ROOT / "phase1_bias.json"))
     projects(commits)
     noise_rates(bias)

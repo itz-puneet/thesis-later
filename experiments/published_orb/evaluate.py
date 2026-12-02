@@ -363,7 +363,8 @@ def main():
         r = load(a.collect, a.experiment)
         a.out.mkdir(parents=True, exist_ok=True)
         r.to_csv(a.out / f'{a.experiment}_runs.csv', index=False)
-        print(r.groupby(['model', 'condition'])[['mcc_avg', 'gmean_avg']].mean().round(4).to_string())
+        if {'mcc_avg', 'gmean_avg'} <= set(r.columns):
+            print(r.groupby(['model', 'condition'])[['mcc_avg', 'gmean_avg']].mean().round(4).to_string())
         if a.experiment == 'dev':
             t = select_dev(r)
             t.to_csv(a.out / 'dev_selection.csv')

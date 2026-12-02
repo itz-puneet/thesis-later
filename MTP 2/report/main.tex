@@ -157,8 +157,10 @@ training and for testing, the effect of these mistakes is not visible in the
 usual experimental setup.
 
 The aim of this thesis is to measure how the label noise introduced by SZZ
-affects JIT-SDP models when they are evaluated under realistic conditions. This
-report presents the work carried out in the second stage of the thesis. The study
+affects JIT-SDP models when they are evaluated under realistic conditions, to
+find out how the noise acts on an online learner, and to reduce its effect.
+This report presents all the experimental work carried out after the first
+stage of the thesis, and it answers all four research questions. The study
 uses the JIT-Defects4J dataset, which contains 27,319 commits from 21 Apache
 Java projects together with reference labels derived from manually validated
 bug-fixing lines. These reference labels are used to assess both the SZZ labels
@@ -176,13 +178,32 @@ results show that random $k$-fold cross-validation raises the MCC of a random
 forest model by 0.137 compared with a chronological split, and that scoring a
 model against its own training labels raises it further by 0.230. When an online
 learner is evaluated on a commit stream with delayed labels, the model trained
-on the reference labels performs better than the models trained on any of the
-SZZ variants, by 0.034 to 0.064 MCC. The plan for the remaining stages of the
-thesis is given at the end of the report.
+on the reference labels performs better than the models trained on four of
+the SZZ variants, by 0.054 to 0.062 MCC, whereas B-SZZ labels cost nothing.
+
+In the third part, the cause of this loss is examined with the online learner
+ORB in the implementation published by its authors. ORB weights each defect
+label according to how many such labels it receives and not according to
+whether they are correct. For this learner the loss of genuine defect labels
+is the costly error: noise that consists mainly of missed defects reduces the
+MCC four to six times as fast as noise that consists mainly of false
+positives, and removing the false positives of B-SZZ with the help of the
+reference labels does not raise the MCC. In the fourth part, a noise-aware
+version of ORB (NA-ORB) is developed on top of the published learner. It gives
+the learner log-transformed change metrics and lowers the training weight of
+labels that the model supports less than usual. In a test whose hypotheses
+were fixed before it was run, NA-ORB is better than ORB tuned to this data on
+SZZ labels in both MCC (0.087 against 0.028) and G-mean (0.479 against
+0.419), for every SZZ variant, and it is also better on clean labels and on
+the datasets of ORB's authors. Most of its gain comes from the log transform
+and also appears with clean labels, and it has not yet been tested on new
+projects with reference labels. The remaining work is described at the end of
+the report.
 
 \vspace{0.5em}
 \noindent\textbf{Keywords:} just-in-time software defect prediction, SZZ
-algorithm, label noise, verification latency, online learning, class imbalance
+algorithm, label noise, verification latency, online learning, class
+imbalance, noise-aware learning
 
 {\singlespacing
 \tableofcontents
@@ -205,6 +226,7 @@ JIT-SDP & Just-In-Time Software Defect Prediction \\
 L-SZZ & Largest SZZ \\
 MA-SZZ & Meta-change Aware SZZ \\
 MCC & Matthews Correlation Coefficient \\
+NA-ORB & Noise-Aware ORB (the model proposed in this work) \\
 OOB & Oversampling Online Bagging \\
 ORB & Oversampling Rate Boosting \\
 R-SZZ & Recent SZZ \\
@@ -212,6 +234,7 @@ RA-SZZ & Refactoring Aware SZZ \\
 SMOTE & Synthetic Minority Oversampling Technique \\
 SZZ & \'{S}liwerski--Zimmermann--Zeller algorithm \\
 TN, TP & True Negative, True Positive \\
+TOST & Two One-Sided Tests (test of equivalence) \\
 \end{tabular}
 
 \clearpage
@@ -426,13 +449,39 @@ affects an online learner and how its effect can be reduced.
 
 The thesis work is divided into four stages. The first stage consisted of the
 literature survey, the formulation of the objectives and research questions,
-and the selection of the dataset. This report presents the second stage, in
-which the quality of the labels produced by six SZZ variants is analysed and
-the effect of these labels on JIT-SDP models is measured. The questions of
-how the noise affects an online learner and how this effect can be reduced
-belong to the third and fourth stages. Only the plan for these stages is
-given, in Chapter~\ref{ch:conclusion}, and no results are reported for them
-here.
+the selection of the dataset and the proposed methodology. This report
+presents all the experimental work carried out after the first stage. The
+quality of the labels produced by six SZZ variants is analysed, the effect of
+these labels on JIT-SDP models is measured, the way in which the noise affects
+an online learner is identified, and a noise-aware online learner is developed
+and evaluated. All four research questions are therefore answered in this
+report.
+
+\section{Contributions}
+
+The main contributions of the work reported here are the following.
+
+\begin{enumerate}[leftmargin=*]
+\item A measurement of the label noise of six SZZ variants over the complete
+histories of 21 projects, against reference labels that do not come from SZZ.
+The false positive and false negative rates are reported separately for each
+variant (Chapter~\ref{ch:results}).
+\item A common experimental design that separates the effect of the label
+noise from the effect of the evaluation procedure, with 16,380 evaluation
+runs. It shows how much random cross-validation and scoring against the
+training labels raise the measured performance, and how much SZZ labels cost
+an online learner under verification latency (Chapter~\ref{ch:results}).
+\item An explanation of how the noise acts on an online learner, obtained by
+correcting one type of error at a time and by injecting noise at controlled
+levels. The learner weights defect labels by their number and not by their
+correctness, and for the published ORB the loss of genuine defect labels is
+the costly error (Chapter~\ref{ch:mechanism}).
+\item A noise-aware online learner, NA-ORB, built on the published ORB, which
+is better than ORB on the labels of all six SZZ variants in both MCC and
+G-mean in a test whose hypotheses were fixed in advance, and which is also
+better on clean labels and on the datasets of ORB's authors
+(Chapter~\ref{ch:nalearner}).
+\end{enumerate}
 
 % ============================================================================
 \chapter{Literature Review}\label{ch:lit}
@@ -870,8 +919,8 @@ label noise & Batch setting; noise rates assumed to be known \\
 This chapter states the research gaps that were identified from the
 literature reviewed in Chapter~\ref{ch:lit}. Based on these gaps, the
 objectives of the thesis are formulated, and the research questions that
-follow from them are stated. The part that is covered by the second stage of
-the work is indicated.
+follow from them are stated. For each research question, the chapter in which
+it is answered is indicated.
 
 \section{Research Gaps}
 
@@ -938,10 +987,9 @@ respected, and to separate it from the effect of the evaluation procedure.
 noise-aware online learning approach that reduces its effect.
 \end{enumerate}
 
-Objectives 1 and 2 belong to the second stage of the thesis and have been
-completed. They are reported in the following chapters. Objective 3 belongs
-to the third and fourth stages, and the plan for it is given in
-Section~\ref{sec:future}.
+All three objectives are addressed in this report. Objectives 1 and 2 are
+covered in Chapter~\ref{ch:results}, and Objective 3 in
+Chapters~\ref{ch:mechanism} and~\ref{ch:nalearner}.
 
 \section{Research Questions}
 
@@ -954,7 +1002,7 @@ error does each variant make?}
 This question belongs to Objective~1 and corresponds to Gap~1. To answer it,
 the labels of six SZZ variants are compared with reference labels on the same
 set of commits, and the false positive and false negative rates of each
-variant are estimated.
+variant are estimated. It is answered in Section~\ref{sec:res-quality}.
 
 \paragraph{RQ2: How does the choice of the label source affect the measured
 performance of JIT-SDP models under different evaluation settings?}
@@ -963,18 +1011,24 @@ answer it, models are trained on the reference labels and on the labels of
 each SZZ variant, and are evaluated with random cross-validation, with a
 chronological split and with prequential evaluation under verification
 latency. The predictions are scored against the reference labels and, for
-comparison, against the training labels.
+comparison, against the training labels. It is answered in
+Section~\ref{sec:res-impact}.
 
 \paragraph{RQ3: Through which mechanism does label noise reduce the performance of
 an online learner, and which of the two types of error is responsible?}
 This question belongs to Objective~3 and corresponds to the first part of
-Gap~5. It will be addressed in the third stage of the thesis.
+Gap~5. To answer it, the labels on which an online learner is trained are
+changed in a controlled way, one type of error at a time, and the internal
+state of the learner is recorded. It is answered in
+Chapter~\ref{ch:mechanism}.
 
 \paragraph{RQ4: Can an online learner be modified so that it loses less
 performance when it is trained on SZZ labels, without access to clean labels
 and without losing performance when the labels are clean?}
 This question also belongs to Objective~3 and corresponds to the second part
-of Gap~5. It will be addressed in the fourth stage of the thesis.
+of Gap~5. To answer it, modifications of the online learner are designed from
+the findings for RQ3, tuned on three projects and tested on the remaining
+eighteen. It is answered in Chapter~\ref{ch:nalearner}.
 
 % ============================================================================
 \chapter{Dataset}\label{ch:data}
@@ -1335,18 +1389,19 @@ than the usual waiting period of 90 days.
 \chapter{Methodology}\label{ch:method}
 % ============================================================================
 
-This chapter describes the methodology of the second stage of the thesis. It
-begins with an overview of the approach. It then explains how the SZZ labels
-were generated and how their quality is analysed, describes the prediction
-models, the evaluation settings and the simulation of verification latency,
-and finally gives the performance measures, the statistical analysis and the
-experimental setup.
+This chapter describes the methodology of the work. It begins with an
+overview of the approach. It then explains how the SZZ labels were generated
+and how their quality is analysed, describes the prediction models, the
+evaluation settings and the simulation of verification latency, and finally
+gives the performance measures, the statistical analysis and the experimental
+setup. These parts are used by all the studies. The designs that are specific
+to RQ3 and RQ4 are described at the beginning of
+Chapters~\ref{ch:mechanism} and~\ref{ch:nalearner}.
 
 \section{Overview of the Approach}
 
-Figure~\ref{fig:approach} shows the overall plan of the thesis and the part
-that is covered by the second stage. The second stage consists of two studies
-that build on each other.
+Figure~\ref{fig:approach} shows the overall structure of the work. It
+consists of four studies that build on each other.
 
 In the first study, the \emph{label quality analysis}, six SZZ variants are
 executed on the repositories of the 21 projects. Their labels are compared
@@ -1361,27 +1416,41 @@ scored against the reference labels. This shows how much performance is lost
 when a model is trained on SZZ labels, and how much the evaluation setting
 itself changes the measured performance. This study answers RQ2.
 
-The reference labels have two roles in this design. In the first study they
-are the standard against which the SZZ labels are assessed. In the second
-study they are the standard against which the predictions are scored, and
+In the third study, the \emph{mechanism analysis}, the online learner ORB is
+trained on labels that are changed in a controlled way. The B-SZZ labels are
+corrected with the help of the reference labels, one type of error at a time,
+and noise is injected into the reference labels at the rates measured in the
+first study. The internal state of the learner is recorded during training.
+This study answers RQ3.
+
+In the fourth study, the \emph{noise-aware learner}, ORB is modified on the
+basis of the findings of the third study, so that it is less affected by the
+label noise without having access to the reference labels. The modifications
+are tuned on three projects and tested on the other eighteen, and the
+hypotheses of the test are fixed before it is run. This study answers RQ4.
+
+The reference labels have several roles in this design. In the first study they
+are the standard against which the SZZ labels are assessed. In all later
+studies they are the standard against which the predictions are scored, and
 they also provide the best available training labels, which serve as a
-baseline for the SZZ-trained models.
+baseline for the SZZ-trained models. In the third study they are also used to
+correct the SZZ labels. The noise-aware learner of the fourth study never sees
+them during training, except in the condition in which it is trained on them.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=7mm and 14mm, font=\small,
   box/.style={draw, rounded corners=2pt, align=center, text width=36mm,
               minimum height=15mm, fill=blue!6},
-  plan/.style={box, dashed, fill=gray!8},
   data/.style={draw, align=center, text width=33mm, minimum height=15mm, fill=yellow!12},
   arr/.style={-{Stealth[length=2.2mm]}, semithick},
   lab/.style={font=\scriptsize, fill=white, inner sep=1pt}]
 \begin{scope}[every node/.append style={execute at begin node=\setstretch{1}}]
 \node[data] (ref) {JIT-Defects4J\\21 projects\\reference labels};
-\node[box, right=of ref] (s1) {Label quality analysis\\six SZZ variants\\(RQ1)};
-\node[box, right=of s1] (s2) {Impact analysis\\models and evaluation settings (RQ2)};
-\node[plan, below=13mm of s1] (s3) {Mechanism of the noise effect\\(RQ3)};
-\node[plan, below=13mm of s2] (s4) {Noise-aware online learner\\(RQ4)};
+\node[box, right=of ref] (s1) {Label quality analysis\\six SZZ variants\\(RQ1, Chapter~\ref{ch:results})};
+\node[box, right=of s1] (s2) {Impact analysis\\models and evaluation settings (RQ2, Chapter~\ref{ch:results})};
+\node[box, below=13mm of s1] (s3) {Mechanism analysis\\repair and noise injection\\(RQ3, Chapter~\ref{ch:mechanism})};
+\node[box, below=13mm of s2] (s4) {Noise-aware online learner\\NA-ORB\\(RQ4, Chapter~\ref{ch:nalearner})};
 \end{scope}
 \draw[arr] (ref) -- (s1);
 \draw[arr] (s1) -- node[lab, above=1pt] {labels} (s2);
@@ -1391,9 +1460,8 @@ baseline for the SZZ-trained models.
 \draw[arr] (ref.north) -- ++(0,6mm) -| node[lab, pos=0.25, above=1pt]
       {reference labels for scoring} (s2.north);
 \end{tikzpicture}
-\caption{Overview of the thesis work. The boxes with solid borders belong to
-the second stage, which is reported here. The boxes with dashed borders are
-planned for the third and fourth stages.}
+\caption{Overview of the work, with the research question answered by each
+study and the chapter in which it is reported.}
 \label{fig:approach}
 \end{figure}
 
@@ -1581,61 +1649,74 @@ complex patterns in the training data.
 \subsection{ORB}
 
 The third model is ORB~\cite{cabral2019orb}, an online learner that was
-designed for JIT-SDP with verification latency. It is an ensemble that is
-updated with one training example at a time. The implementation used in this
-work has 20 base learners. Each base learner is a logistic regression model
-that is trained by stochastic gradient descent. The features are transformed
-in the same way as for the random forest and are standardised with running
-estimates of their mean and variance.
+designed for JIT-SDP with verification latency. This work uses the
+implementation published by its authors (version 1.1 of their archived
+release), which is built on the MOA framework~\cite{bifet2010moa} and is run
+unchanged. ORB is an ensemble of 20 Hoeffding trees~\cite{domingos2000hoeffding}
+that is updated with one training example at a time, and it receives the
+fourteen change metrics without transformation.
 
-When a training example $(x, y)$ arrives, each base learner is updated $k$
-times with it, where $k$ is drawn from a Poisson distribution with parameter
-$\lambda$. The value of $\lambda$ is what distinguishes the methods of this
-family. In Online Bagging $\lambda = 1$. In OOB~\cite{wang2015oob}, $\lambda$
-depends on the class of the example and on the current proportion $r_1$ of
-positive examples, which is tracked as a decayed average,
+When a training example $(x, y)$ arrives, each tree is trained on it with a
+weight $k$. In Oversampling Online Bagging (OOB)~\cite{wang2015oob}, $k$ is
+drawn from a Poisson distribution whose parameter depends on the class of the
+example and on the recent proportions $\rho_0$ and $\rho_1$ of clean and
+defect-inducing examples, which are tracked as decayed averages,
 \begin{equation}
-r_1 \leftarrow \delta\, r_1 + (1-\delta)\,I(y=1), \qquad \delta = 0.99,
+\rho_c \leftarrow \theta\, \rho_c + (1-\theta)\,I(y=c), \qquad \theta = 0.99,
 \end{equation}
-where $I(y=1)$ is 1 if the example is positive and 0 otherwise. The rate is
-then
+where $I(y=c)$ is 1 if the example belongs to class $c$ and 0 otherwise. The
+parameter is
 \begin{equation}
 \lambda_{\mathrm{OOB}} =
 \begin{cases}
-(1-r_1)/r_1 & \text{if } y=1 \text{ and } r_1 < 0.5,\\
-r_1/(1-r_1) & \text{if } y=0 \text{ and } r_1 > 0.5,\\
+\rho_0/\rho_1 & \text{if } y=1 \text{ and } \rho_1 < \rho_0,\\
+\rho_1/\rho_0 & \text{if } y=0 \text{ and } \rho_0 < \rho_1,\\
 1 & \text{otherwise.}
 \end{cases}
 \label{eq:oob}
 \end{equation}
-For example, if 10\% of the recent training examples are positive, a positive
-example is presented on average nine times to each base learner.
+For example, if 10\% of the recent training examples are defect-inducing, a
+defect-inducing example receives on average a weight of nine.
 
-ORB multiplies this rate by a boosting factor $b$ that depends on the recent
-predictions of the model. Let $\bar{p}$ be a moving average of the
-predictions (1 for defect-introducing, 0 for clean), which is updated after
-every prediction as $\bar{p} \leftarrow \theta\,\bar{p} + (1-\theta)\,\hat{y}$
-with $\theta = 0.4$. If the model predicts the positive class less often than
-the proportion of positive examples it has seen ($\bar{p} < r_1$), positive
-training examples are boosted. If it predicts the positive class more often
-($\bar{p} > r_1$), negative training examples are boosted:
+ORB adds a boosting factor that depends on the recent predictions of the
+model. Let $ma$ be the proportion of defect predictions among the last $ws$
+predictions. If $ma$ is at most a threshold $th$, the model predicts the
+defect class too rarely and defect-inducing examples are boosted; otherwise
+clean examples are boosted:
 \begin{equation}
-b =
+OBF =
 \begin{cases}
-l_0\,\dfrac{m^{\bar{p}} - m^{r_1}}{1 - m^{r_1}} + 1 & \text{if } y=1 \text{ and } \bar{p} < r_1,\\[2.2ex]
-l_1\,\dfrac{n^{1-\bar{p}} - n^{1-r_1}}{1 - n^{1-r_1}} + 1 & \text{if } y=0 \text{ and } \bar{p} > r_1,\\[1.6ex]
-1 & \text{otherwise,}
+l_1\,\dfrac{m^{10(th - ma)} - 1}{m^{10\,th} - 1} + 1 & \text{for } y=1 \text{ if } ma \le th,\\[2.2ex]
+l_0\,\dfrac{m^{10\,ma} - m^{10\,th}}{m^{10} - m^{10\,th}} + 1 & \text{for } y=0 \text{ if } ma > th,\\[1.6ex]
+1 & \text{otherwise.}
 \end{cases}
 \label{eq:orb}
 \end{equation}
-with the parameter values $l_0 = 10$, $l_1 = 12$, $m = 1.5$ and $n = 3$
-proposed by the authors of ORB~\cite{cabral2019orb}. The final rate is
-$\lambda = \lambda_{\mathrm{OOB}} \cdot b$. A commit is predicted as
-defect-introducing when the majority of the base learners predict it so.
+The weight of the example for a tree is $k = \lfloor k_0 \cdot OBF \rfloor$
+with $k_0 \sim \mathrm{Poisson}(\lambda_{\mathrm{OOB}})$. The authors chose the
+settings $ws = 100$, $th = 0.4$, $l_0 = 10$, $l_1 = 12$ and $m = 1.5$ by a grid
+search, and these settings are used here unless stated otherwise. A commit is
+predicted as defect-inducing when the combined votes of the trees favour this
+class.
 
-It can be seen from Equations~\ref{eq:oob} and~\ref{eq:orb} that the amount
-of oversampling depends on the number of positive labels received and on the
-predictions of the model, but not on whether the labels are correct. ORB
+The published implementation contains three further mechanisms. First,
+defect-labelled examples are not learned on arrival: they wait in a buffer,
+and each time a clean example is learned, the oldest buffered defect example
+is learned after it. Second, a safety mechanism discards a defect-labelled
+example whose change metrics are identical to those of more than $o = 3$
+earlier clean examples. Third, it has its own waiting queue for clean labels.
+In this work the labels are delivered by the evaluation described in
+Section~\ref{sec:latency-method}, so this queue is bypassed and a label is not
+delayed twice; all other parts of the learner are used as published. Before
+use, the release was run with its authors' own evaluation program and
+settings on their ten datasets with 30 executions each. It reproduces the
+G-mean values of their paper approximately (0.611 against 0.630 on average,
+lower on nine of the ten datasets, with the same ordering of the datasets);
+this is discussed in Section~\ref{sec:threats}.
+
+It can be seen from Equations~\ref{eq:oob} and~\ref{eq:orb} that the weight of
+an example depends on the number of examples of each class received and on
+the predictions of the model, but not on whether the labels are correct. ORB
 represents the online learners that are used when the commit stream is
 processed in a realistic way.
 
@@ -2064,12 +2145,15 @@ Random seeds & 10 \\
 \end{tabularx}
 \end{table}
 
-The experiments were implemented in Python 3.13 with scikit-learn 1.9.0 for
-the batch models, imbalanced-learn 0.14.2 for SMOTE, and NumPy, pandas and
-SciPy for the data handling and the statistical tests. The online learner
-and the prequential evaluation were implemented for this work. The versions
-of all libraries are fixed in the project, so that the results can be
-regenerated exactly.
+The batch models and the evaluation were implemented in Python 3.13 with
+scikit-learn 1.9.0 for the batch models, imbalanced-learn 0.14.2 for SMOTE,
+and NumPy, pandas and SciPy for the data handling and the statistical tests.
+ORB is the compiled Java release of its authors, which is downloaded with a
+fixed checksum and run on Java 8. The Python evaluation generates the stream
+of predictions and label arrivals and passes it to the Java learner. It was
+checked that running many configurations in one Java process gives exactly
+the predictions of separate runs. The versions of all libraries are fixed in
+the project, so that the results can be regenerated exactly.
 
 Two measures were taken to keep the results consistent. First, every table
 and figure in this report is produced by a script from the stored outputs of
@@ -2092,10 +2176,11 @@ at the level of projects with the Wilcoxon signed-rank test, and the
 $p$-values are corrected for multiple comparisons.
 
 % ============================================================================
-\chapter{Results and Discussion}\label{ch:results}
+\chapter{Label Quality and Its Impact on the Models}\label{ch:results}
 % ============================================================================
 
-This chapter presents the results of the second stage of the thesis.
+This chapter presents the results of the label quality analysis and the
+impact analysis.
 Section~\ref{sec:res-quality} gives the results of the label quality analysis
 and answers RQ1. Section~\ref{sec:res-impact} gives the results of the impact
 analysis and answers RQ2. Section~\ref{sec:res-summary} summarises the
@@ -2139,7 +2224,7 @@ best value in each column is shown in bold.}
 \toprule
 Variant & Precision & Recall & $F_1$ & MCC & $\kappa$ & $\rhoz$ & $\rhoo$ \\
 \midrule
-B-SZZ & 0.186 & \textbf{0.641} & \textbf{0.288} & \textbf{0.232} & 0.179 & 0.263 & \textbf{0.359} \\
+B-SZZ & 0.185 & \textbf{0.641} & \textbf{0.288} & \textbf{0.232} & 0.179 & 0.263 & \textbf{0.359} \\
 AG-SZZ & 0.186 & 0.467 & 0.266 & 0.188 & 0.163 & 0.192 & 0.533 \\
 MA-SZZ & 0.183 & 0.482 & 0.265 & 0.188 & 0.161 & 0.201 & 0.518 \\
 L-SZZ & \textbf{0.272} & 0.267 & 0.269 & 0.202 & \textbf{0.202} & \textbf{0.067} & 0.733 \\
@@ -2349,7 +2434,7 @@ the cost of removing a large number of correct labels. From B-SZZ to L-SZZ
 the number of false positives falls from 6,565 to 1,665, a reduction of 75\%,
 but the number of true positives also falls, from 1,495 to 622, a reduction
 of 58\%. Because wrong and correct labels are removed at similar rates, the
-precision improves only from 0.186 to 0.272.
+precision improves only from 0.185 to 0.272.
 
 It was also observed that the refined variants are not strict subsets of
 B-SZZ. Between 4.7\% (R-SZZ) and 11.9\% (RA-SZZ) of the commits they flag are
@@ -2397,8 +2482,8 @@ Two conclusions are important for the rest of the thesis. First, the label
 noise that a JIT-SDP model is exposed to is class-conditional and depends on
 the variant, so experiments with artificial symmetric noise would not
 represent it. Second, the measured pairs $(\rhoz,\rhoo)$ provide a realistic
-range of noise levels, which will be used in the third stage to design noise
-experiments.
+range of noise levels, which are used in Chapter~\ref{ch:mechanism} to design
+the noise experiments.
 
 \section{Impact on the Prediction Models}\label{sec:res-impact}
 
@@ -2452,13 +2537,13 @@ the terminal value are given, both scored against the reference labels.}
 \cmidrule(lr){2-3}\cmidrule(l){4-5}
 Training labels & Ref. & Self & Time-averaged & Terminal \\
 \midrule
-Reference & 0.078 & -- & 0.097 & 0.069 \\
-B-SZZ & 0.077 & 0.161 & 0.058 & 0.057 \\
-AG-SZZ & 0.018 & 0.068 & 0.036 & 0.012 \\
-MA-SZZ & 0.022 & 0.072 & 0.035 & $-$0.003 \\
-L-SZZ & 0.008 & 0.070 & 0.058 & 0.021 \\
-R-SZZ & 0.011 & 0.035 & 0.032 & 0.011 \\
-RA-SZZ & 0.019 & 0.067 & 0.039 & 0.019 \\
+Reference & $-$0.003 & -- & 0.069 & 0.060 \\
+B-SZZ & $-$0.005 & $-$0.006 & 0.066 & 0.053 \\
+AG-SZZ & $-$0.020 & 0.011 & 0.000 & $-$0.013 \\
+MA-SZZ & $-$0.018 & 0.012 & 0.007 & 0.001 \\
+L-SZZ & $-$0.004 & 0.018 & 0.030 & 0.014 \\
+R-SZZ & $-$0.011 & 0.000 & $-$0.005 & 0.006 \\
+RA-SZZ & $-$0.020 & 0.009 & 0.003 & $-$0.003 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2474,13 +2559,13 @@ labels. For ORB in the prequential setting the time-averaged value is given.}
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
 Training labels & $k$-fold & Chrono. & $k$-fold & Chrono. & Chrono.-online & Prequential \\
 \midrule
-Reference & 0.698 & 0.519 & 0.677 & 0.639 & 0.346 & 0.525 \\
-B-SZZ & 0.648 & 0.574 & 0.667 & 0.654 & 0.468 & 0.503 \\
-AG-SZZ & 0.595 & 0.534 & 0.674 & 0.655 & 0.363 & 0.476 \\
-MA-SZZ & 0.604 & 0.512 & 0.673 & 0.654 & 0.364 & 0.477 \\
-L-SZZ & 0.603 & 0.517 & 0.672 & 0.629 & 0.278 & 0.493 \\
-R-SZZ & 0.591 & 0.502 & 0.675 & 0.654 & 0.317 & 0.472 \\
-RA-SZZ & 0.591 & 0.528 & 0.673 & 0.650 & 0.342 & 0.473 \\
+Reference & 0.698 & 0.519 & 0.677 & 0.639 & 0.142 & 0.406 \\
+B-SZZ & 0.648 & 0.574 & 0.667 & 0.654 & 0.042 & 0.473 \\
+AG-SZZ & 0.595 & 0.534 & 0.674 & 0.655 & 0.117 & 0.387 \\
+MA-SZZ & 0.604 & 0.512 & 0.673 & 0.654 & 0.102 & 0.403 \\
+L-SZZ & 0.603 & 0.517 & 0.672 & 0.629 & 0.223 & 0.390 \\
+R-SZZ & 0.591 & 0.502 & 0.675 & 0.654 & 0.139 & 0.365 \\
+RA-SZZ & 0.591 & 0.528 & 0.673 & 0.650 & 0.108 & 0.394 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2490,7 +2575,7 @@ examined.
 
 The values are low in absolute terms. When the models are trained on the
 reference labels and scored against them, the MCC is between 0.10 and 0.24
-for the batch models and below 0.10 for ORB. Predicting defect-introducing
+for the batch models and below 0.07 for ORB. Predicting defect-introducing
 commits from the fourteen change metrics is evidently a difficult task on
 these projects.
 
@@ -2505,9 +2590,10 @@ LApredict (0.206). With the chronological split it is the other way round:
 LApredict reaches 0.173 and JITLine only 0.102. The model with one feature is
 thus the best of the three models in the chronological setting. A paired
 comparison confirms that it is significantly better than ORB in the
-chronological-online setting (Hodges--Lehmann estimate $+0.094$, 95\% CI
-$[+0.061, +0.133]$, corrected $p = 0.006$), while the difference between
-JITLine and ORB is not significant.
+chronological-online setting (Hodges--Lehmann estimate $+0.172$, 95\% CI
+$[+0.135, +0.211]$, corrected $p < 0.001$). JITLine is also better than ORB
+in that setting ($+0.099$, corrected $p = 0.001$), for the reason explained
+below.
 
 LApredict is hardly affected by the label source. Its reference-scored MCC in
 the chronological setting varies only between 0.163 and 0.173 over the seven
@@ -2519,20 +2605,25 @@ of JITLine falls from 0.698 under random cross-validation to 0.519 under the
 chronological split, whereas that of LApredict falls only from 0.677 to 0.639.
 LApredict again has the highest values in the chronological setting and
 changes little with the label source (0.629 to 0.655). In the prequential
-setting, ORB trained on the reference labels has the highest G-mean (0.525),
-and its G-mean is higher than that of each SZZ-trained model in 16 or 17 of
-the 21 projects.
+setting, ORB has its highest G-mean with B-SZZ labels (0.473, against 0.406
+with the reference labels). B-SZZ gives the learner many more defect labels
+than the reference, which raises the share of commits it predicts as
+defect-inducing and with it the recall of the defect class. This is examined
+in Section~\ref{sec:label-source}.
 
-The two measures differ in one case. In the chronological-online setting, ORB
-trained on B-SZZ labels has a clearly higher G-mean (0.468) than ORB trained
-on the reference labels (0.346), although their MCC values are almost equal
-(0.077 and 0.078). The G-mean becomes zero when one of the two classes is not
-recognised at all. This happens in 21.4\% of the runs of the reference-trained
-model in this setting, but in only 3.8\% of the runs of the model trained on
-B-SZZ labels, which lowers the mean of the former. The G-mean also does not
-take the precision of the predictions into account. For these reasons MCC is
-used for the statistical comparisons in the following sections, and the
-G-mean values are reported for completeness without statistical tests.
+ORB obtains very low values in the chronological-online setting with every
+label source (MCC between $-0.020$ and $-0.003$). In this setting the learner
+is trained on the first half of the stream without making predictions and is
+then frozen. Its boosting factor depends on its recent predictions
+(Equation~\ref{eq:orb}); without predictions during training, the defect
+class is boosted throughout, and the frozen model predicts between 83\% and
+99\% of the commits of the second half as defect-inducing. The G-mean is zero
+in 14\% to 57\% of these runs, because one class is not recognised at all.
+The setting is therefore not suitable for this learner, and it is reported
+only for completeness. Since the G-mean becomes zero in such cases and does
+not take the precision of the predictions into account, MCC is used for the
+statistical comparisons in the following sections, and the G-mean values are
+reported for completeness without statistical tests.
 
 \subsection{Effect of the evaluation setting}
 
@@ -2692,11 +2783,15 @@ negative.
 Under the chronological split the differences are smaller. For JITLine with
 B-SZZ the estimate is 0.098, which is significant within its family but not
 after the global correction ($p = 0.073$). For LApredict with B-SZZ it is
-0.137 and significant. For ORB, the difference in the chronological-online
-setting with B-SZZ is 0.082 (95\% CI $[+0.054, +0.115]$, corrected
-$p = 0.004$), and in the prequential setting with the time-averaged summary
-it is 0.053 for B-SZZ, 0.042 for MA-SZZ and 0.036 for RA-SZZ, all of which
-are significant after the global correction.
+0.137 and significant. For ORB in the prequential setting, scoring against
+the training labels raises the time-averaged MCC by 0.018 to 0.037, depending
+on the variant (for B-SZZ 0.100 against 0.066), and the self-scored value is
+higher in 13 to 18 of the 21 projects. After the global correction the
+difference is significant only for R-SZZ ($+0.029$, $p = 0.048$); with the
+terminal summary it is significant for L-SZZ ($+0.076$, $p = 0.030$) and
+RA-SZZ ($+0.046$, $p = 0.048$). In the chronological-online setting, where
+ORB predicts most commits as defect-inducing, the two ways of scoring give
+almost the same values.
 
 Two patterns can be seen in these results. The difference is largest for
 B-SZZ, the variant with the highest false-alarm rate, and smallest for R-SZZ
@@ -2746,34 +2841,34 @@ number of projects in which the reference-trained model is better.}
 \toprule
 Training labels & MCC & HL & 95\% CI & $r$ & Projects & $p$ (family) & $p$ (global) \\
 \midrule
-\multicolumn{8}{@{}l}{\emph{Time-averaged MCC (reference-trained model: 0.097)}} \\
-B-SZZ & 0.058 & +0.041 & [+0.022, +0.052] & +0.879 & 18/21 & $<$0.001 & 0.006 \\
-AG-SZZ & 0.036 & +0.060 & [+0.029, +0.085] & +0.818 & 17/21 & $<$0.001 & 0.024 \\
-MA-SZZ & 0.035 & +0.064 & [+0.039, +0.085] & +0.896 & 18/21 & $<$0.001 & 0.004 \\
-L-SZZ & 0.058 & +0.034 & [+0.014, +0.055] & +0.723 & 16/21 & 0.002 & 0.124 \\
-R-SZZ & 0.032 & +0.060 & [+0.042, +0.082] & +0.948 & 19/21 & $<$0.001 & $<$0.001 \\
-RA-SZZ & 0.039 & +0.058 & [+0.036, +0.081] & +0.879 & 18/21 & $<$0.001 & 0.006 \\
+\multicolumn{8}{@{}l}{\emph{Time-averaged MCC (reference-trained model: 0.069)}} \\
+B-SZZ & 0.066 & $-$0.003 & [$-$0.017, +0.019] & $-$0.091 & 8/21 & 0.734 & 1.000 \\
+AG-SZZ & 0.000 & +0.062 & [+0.031, +0.088] & +0.844 & 17/21 & 0.001 & 0.015 \\
+MA-SZZ & 0.007 & +0.054 & [+0.028, +0.080] & +0.827 & 18/21 & 0.001 & 0.021 \\
+L-SZZ & 0.030 & +0.026 & [+0.007, +0.056] & +0.602 & 15/21 & 0.028 & 0.524 \\
+R-SZZ & $-$0.005 & +0.059 & [+0.037, +0.091] & +0.939 & 18/21 & $<$0.001 & 0.001 \\
+RA-SZZ & 0.003 & +0.059 & [+0.030, +0.093] & +0.818 & 17/21 & 0.001 & 0.025 \\
 \midrule
-\multicolumn{8}{@{}l}{\emph{Terminal MCC (reference-trained model: 0.069)}} \\
-B-SZZ & 0.057 & +0.015 & [$-$0.023, +0.052] & +0.177 & 13/21 & 0.495 & 1.000 \\
-AG-SZZ & 0.012 & +0.060 & [+0.020, +0.101] & +0.636 & 15/21 & 0.045 & 0.397 \\
-MA-SZZ & $-$0.003 & +0.072 & [+0.019, +0.128] & +0.636 & 16/21 & 0.045 & 0.397 \\
-L-SZZ & 0.021 & +0.044 & [+0.011, +0.094] & +0.602 & 15/21 & 0.045 & 0.538 \\
-R-SZZ & 0.011 & +0.049 & [+0.014, +0.105] & +0.654 & 16/21 & 0.043 & 0.327 \\
-RA-SZZ & 0.019 & +0.045 & [+0.015, +0.093] & +0.619 & 17/21 & 0.045 & 0.443 \\
+\multicolumn{8}{@{}l}{\emph{Terminal MCC (reference-trained model: 0.060)}} \\
+B-SZZ & 0.053 & +0.004 & [$-$0.023, +0.036] & +0.082 & 10/21 & 0.759 & 1.000 \\
+AG-SZZ & $-$0.013 & +0.055 & [+0.012, +0.120] & +0.671 & 14/21 & 0.028 & 0.244 \\
+MA-SZZ & 0.001 & +0.052 & [+0.007, +0.106] & +0.541 & 15/21 & 0.058 & 0.900 \\
+L-SZZ & 0.014 & +0.023 & [+0.012, +0.071] & +0.758 & 17/21 & 0.008 & 0.074 \\
+R-SZZ & 0.006 & +0.040 & [+0.012, +0.089] & +0.593 & 16/21 & 0.047 & 0.568 \\
+RA-SZZ & $-$0.003 & +0.044 & [+0.015, +0.109] & +0.671 & 15/21 & 0.028 & 0.244 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 With the time-averaged MCC, which is the primary summary, the model trained
-on the reference labels reaches 0.097 and is better than the models trained
-on all six variants. The estimated loss is between 0.034 (L-SZZ) and 0.064
-(MA-SZZ). All six confidence intervals exclude zero, the reference-trained
-model is better in 16 to 19 of the 21 projects, and five of the six
-comparisons remain significant after the correction over all tests. The
-exception is L-SZZ, which is significant within its family only. In relative
-terms, the SZZ-trained models retain between about one third and three fifths
-of the MCC of the reference-trained model. Figure~\ref{fig:source} shows the
+on the reference labels reaches 0.069. It is better than the models trained
+on AG-SZZ, MA-SZZ, R-SZZ and RA-SZZ, by 0.054 to 0.062, in 17 or 18 of the 21
+projects, and these four comparisons remain significant after the correction
+over all tests. These four variants leave the learner almost no performance:
+their MCC lies between $-0.005$ and 0.007. The loss with L-SZZ is smaller
+(0.026) and significant within its family only. With B-SZZ labels there is no
+loss at all: the MCC is 0.066 against 0.069, and the reference-trained model
+is better in only 8 of the 21 projects. Figure~\ref{fig:source} shows the
 means and the estimated differences.
 
 \begin{figure}[htbp]
@@ -2787,34 +2882,28 @@ between the reference-trained model and each SZZ-trained model
 \label{fig:source}
 \end{figure}
 
-The comparison with B-SZZ deserves particular attention. As explained in
-Section~\ref{sec:reference}, B-SZZ and the reference labels use the same
-blame mechanism and differ in the lines from which the tracing starts. The
-loss of 0.041 MCC (95\% CI $[+0.022, +0.052]$) can therefore be read as an
-estimate of what the knowledge of the actual bug-fixing lines is worth to an
-online learner in this setting.
-
-The size of the loss is not related in a simple way to the recall of the
-variants. L-SZZ, with a recall of 0.267, and B-SZZ, with a recall of 0.641,
-show almost the same loss, while AG-SZZ, MA-SZZ and RA-SZZ, with recall
-values in between, show larger losses. The correlation between the mean loss
-and the recall over the six variants is $-0.18$. Which property of the labels
-determines the loss cannot be decided from this comparison, because the
-variants differ from each other in several respects at the same time. This
-question is taken up in the third stage of the thesis.
+The result for B-SZZ deserves particular attention. B-SZZ has the most false
+positives of all variants (6,565, Section~\ref{sec:res-quality}), yet ORB
+trained on its labels performs as well as ORB trained on the reference
+labels. In G-mean it is even better (0.473 against 0.406; the reference-trained
+model is better in only 4 of 21 projects). B-SZZ also has the highest recall
+and gives the learner about three and a half times as many defect labels as
+the reference. The variants that lose most, on the other hand, have both a
+lower recall and many false positives. This suggests that for this learner
+the number of defect labels it receives matters more than their correctness.
+The comparison cannot establish this, because the variants differ in several
+respects at the same time; the question is taken up in
+Chapter~\ref{ch:mechanism}.
 
 \paragraph{Results with the terminal MCC.} With the terminal MCC the
-reference-trained model is also better than all variants on average, and
-five of the six comparisons are significant within the family, although none
-remains significant after the global correction. The comparison with B-SZZ is
-not significant with this summary ($+0.015$, 95\% CI $[-0.023, +0.052]$).
-This is the only comparison in the study for which the two summaries lead to
-different conclusions. Figure~\ref{fig:estimators} shows why the terminal
-value is less suitable for such comparisons. Its spread over the projects is
-almost twice as large as that of the time-averaged value, because it is
-computed from the last hundred commits of each project only. The negative
-value for MA-SZZ in Table~\ref{tab:mcc-orb} is also a consequence of this
-and does not appear with the time-averaged summary.
+reference-trained model is better than five of the variants on average, four
+comparisons are significant within the family, and none remains significant
+after the global correction. The comparison with B-SZZ shows no difference
+with either summary. Figure~\ref{fig:estimators} shows why the terminal value
+is less suitable for such comparisons. Its spread over the projects is about
+one and a half times that of the time-averaged value (standard deviation
+0.084 against 0.057), because it is computed from the last hundred commits of
+each project only.
 
 \begin{figure}[htbp]
 \centering
@@ -2832,15 +2921,13 @@ commits, whereas all commits flagged by B-SZZ have one
 (Table~\ref{tab:latency-source}). To check whether this difference affects
 the comparison, the missing arrival times were imputed from the observed
 latency distribution. With imputed arrival times the time-averaged MCC of the
-reference-trained model is 0.084 instead of 0.097. It is still higher than
-that of the B-SZZ-trained model (0.058). The mean difference is 0.026, the
-reference-trained model is better in 16 of 21 projects, and the difference is
-significant ($p = 0.010$). With the terminal MCC the difference is 0.004 and
-not significant, in line with the result without imputation. The advantage of
-the reference labels is thus reduced but not removed when the availability of
-arrival times is equalised. The reduction is expected: more than half of the
-imputed labels arrive after the waiting period, so the corresponding commits
-are first presented to the learner as clean.
+reference-trained model is 0.058 instead of 0.069 ($p = 0.009$ for the
+difference), slightly below that of the B-SZZ-trained model (0.066; difference
+$-0.011$, not significant, $p = 0.36$). The reduction is expected: more than
+half of the imputed labels arrive after the waiting period, so the
+corresponding commits are first presented to the learner as clean. The
+conclusion that B-SZZ labels cost this learner nothing holds with and without
+imputation.
 
 \subsection{Combined view of the three effects}
 
@@ -2861,16 +2948,16 @@ JITLine trained on B-SZZ labels, evaluated with random cross-validation and
 scored against its own labels has an MCC of 0.413. When the same predictions
 are scored against the reference labels, the value is 0.175. When the model
 is trained on the reference labels and evaluated with the chronological
-split, it is 0.102. ORB trained on the reference labels reaches 0.078 in the
-chronological-online setting and 0.097 in the prequential setting with
-verification latency.
+split, it is 0.102. ORB trained on the reference labels reaches $-0.003$ in
+the chronological-online setting, for the reason given above, and 0.069 in
+the prequential setting with verification latency.
 
-The value that would be reported under common practice is thus about four
+The value that would be reported under common practice is thus about six
 times the value obtained under realistic conditions with the best available
 labels. Of the three effects, the scoring against the training labels
 (0.230) and the random cross-validation (0.137) are several times larger
-than the loss caused by training on SZZ labels in the online setting (0.034
-to 0.064).
+than the loss caused by training on SZZ labels in the online setting (up to
+0.062, and none for B-SZZ).
 
 The figure should be read as a description and not as a decomposition. The
 bars differ in more than one respect. In particular, the step from the batch
@@ -2880,14 +2967,14 @@ examined next.
 
 \subsection{Label delay and model adaptation}
 
-In Table~\ref{tab:mcc-orb} ORB with reference labels reaches 0.078 in the
-chronological-online setting and 0.069 (terminal) or 0.097 (time-averaged)
-in the prequential setting. It would be tempting to conclude from these
-numbers that verification latency has little effect. Such a conclusion is not
-justified, because the two settings differ in three respects: in the
-prequential setting the labels are delayed, the model keeps learning, and the
-performance is measured over the whole stream with fading instead of over the
-second half.
+In Table~\ref{tab:mcc-orb} ORB with reference labels reaches $-0.003$ in the
+chronological-online setting and 0.060 (terminal) or 0.069 (time-averaged)
+in the prequential setting. These numbers cannot show the effect of
+verification latency, because the two settings differ in three respects: in
+the prequential setting the labels are delayed, the model keeps learning, and
+the performance is measured over the whole stream with fading instead of over
+the second half. In addition, the chronological-online setting makes no
+predictions during training, which disturbs the boosting of ORB.
 
 To separate these factors, the experiment with four combinations described in
 Section~\ref{sec:additional-method} was carried out.
@@ -2904,8 +2991,8 @@ second half of the stream.}
 \toprule
  & Labels immediate & Labels delayed \\
 \midrule
-Frozen learner & 0.083 & 0.078 \\
-Adaptive learner & 0.127 & 0.101 \\
+Frozen learner & 0.084 & 0.057 \\
+Adaptive learner & 0.096 & 0.088 \\
 \bottomrule
 \end{tabular}
 
@@ -2914,11 +3001,11 @@ Adaptive learner & 0.127 & 0.101 \\
 \toprule
 Comparison & HL & 95\% CI & $r$ & $p$ \\
 \midrule
-Adaptive minus frozen, labels immediate & +0.042 & [$-$0.002, +0.083] & +0.463 & 0.065 \\
-Adaptive minus frozen, labels delayed & +0.015 & [$-$0.011, +0.044] & +0.221 & 0.393 \\
-Immediate minus delayed, adaptive learner & +0.023 & [$-$0.011, +0.052] & +0.273 & 0.288 \\
-Immediate minus delayed, frozen learner & $-$0.012 & [$-$0.065, +0.047] & $-$0.117 & 0.658 \\
-Interaction & $-$0.030 & [$-$0.073, +0.024] & $-$0.247 & 0.338 \\
+Adaptive minus frozen, labels immediate & +0.011 & [$-$0.016, +0.035] & +0.212 & 0.412 \\
+Adaptive minus frozen, labels delayed & +0.017 & [$-$0.010, +0.070] & +0.281 & 0.272 \\
+Immediate minus delayed, adaptive learner & +0.010 & [$-$0.013, +0.032] & +0.212 & 0.412 \\
+Immediate minus delayed, frozen learner & +0.004 & [$-$0.025, +0.085] & +0.065 & 0.812 \\
+Interaction & +0.008 & [$-$0.033, +0.066] & +0.065 & 0.812 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -2932,21 +3019,24 @@ The bars show one standard error over the projects.}
 \end{figure}
 
 The directions of the effects are as expected. An adaptive learner is better
-than a frozen one, and delayed labels reduce the performance of the adaptive
-learner (0.127 against 0.101). For the frozen learner the delay makes almost
-no difference. However, none of the comparisons is statistically significant.
-All confidence intervals include zero, including that of the interaction.
-With 21 projects, differences of this size, around 0.02 to 0.04 MCC, cannot
-be established reliably.
+than a frozen one, and delayed labels reduce the performance (0.096 against
+0.088 for the adaptive and 0.084 against 0.057 for the frozen learner).
+However, none of the comparisons is statistically significant. All
+confidence intervals include zero, including that of the interaction. With
+21 projects, differences of this size, around 0.01 to 0.03 MCC, cannot be
+established reliably. In G-mean the advantage of the adaptive learner is
+larger ($+0.082$ with immediate and $+0.153$ with delayed labels, $p = 0.007$
+and $p = 0.001$ before correction), which indicates that a learner that keeps
+learning recognises the defect class better over time.
 
 The result is therefore reported as inconclusive. It does not show that
 verification latency has no effect. It shows that the effect, if it exists,
 is too small to be detected with this design. The experiment also shows that
 a design in which several things change at the same time, as in the
 comparison of two label sources or two settings, is not suitable for
-isolating the effect of latency. In the third stage, experiments are planned
-in which the learner and the stream are kept fixed and only the labels are
-changed in a controlled way.
+isolating the effect of latency. The experiments of
+Chapter~\ref{ch:mechanism} therefore keep the learner and the stream fixed and
+change only the labels in a controlled way.
 
 \subsection{A case in which B-SZZ labels give a better batch model}
 
@@ -3009,11 +3099,11 @@ largest of all projects ($+0.156$), but B-SZZ flags fewer commits there
 (6.9\%) than the reference labels (8.4\%), so it cannot help by providing
 more positive examples.
 
-The effect is limited to the batch model. For ORB in the prequential setting
-the reference-trained model is better than the B-SZZ-trained model in 18 of
-21 projects (Table~\ref{tab:source}). The observation is reported here
-because it is stable and may be of interest for further study. Its cause has
-not been established, and no explanation is claimed.
+A related observation was made for ORB in the prequential setting, where the
+B-SZZ labels are as good as the reference labels (Table~\ref{tab:source}).
+The observation is reported here because it is stable and may be of interest
+for further study. Its cause has not been established for the batch model,
+and no explanation is claimed.
 
 \subsection{Robustness checks}\label{sec:robustness}
 
@@ -3021,13 +3111,16 @@ not been established, and no explanation is claimed.
 sources in the prequential setting was repeated for five fading factors and
 four lengths of an excluded warm-up period, giving 20 settings for each of
 the six variants. Figure~\ref{fig:sensitivity} shows the estimated
-differences. In all 120 comparisons the reference-trained model is better,
-the confidence interval excludes zero, and the comparison remains
-significant after a Holm correction over the 120 comparisons. The estimated
-loss for B-SZZ lies between 0.027 and 0.044 over the 20 settings, and the MCC
-of the reference-trained model lies between 0.090 and 0.114. The conclusion
-of Section~\ref{sec:label-source} does therefore not depend on the choice of
-the fading factor or on whether the beginning of the stream is included.
+differences. For AG-SZZ, MA-SZZ, R-SZZ and RA-SZZ the reference-trained model
+is better in all 20 settings, with an estimated loss of 0.047 to 0.078, and
+the comparison remains significant after a Holm correction over the 120
+comparisons in 11 to 19 of the 20 settings. For L-SZZ the estimate is
+positive in all settings (0.020 to 0.042) but not significant after this
+correction. For B-SZZ it lies between $-0.013$ and $+0.009$, so there is no
+loss under any setting. The MCC of the reference-trained model lies between
+0.064 and 0.084. The conclusions of Section~\ref{sec:label-source} do
+therefore not depend on the choice of the fading factor or on whether the
+beginning of the stream is included.
 These 120 comparisons are a check of one result under different settings and
 should not be counted as separate findings.
 
@@ -3044,8 +3137,8 @@ the four warm-up settings and the shaded bands show their range.}
 same weight to every project, although the projects differ greatly in size.
 Eight projects have fewer than 25 defect-introducing commits in the second
 half of their history. Table~\ref{tab:floor} repeats the main comparisons
-without these projects. The estimates of the three main effects change by at
-most 0.002, and all three remain significant. One result is weaker without
+without these projects. The estimates change by at most 0.008, and the
+conclusions are the same. One result is weaker without
 the small projects: the difference between self-scored and reference-scored
 MCC for JITLine with B-SZZ in the chronological setting decreases from 0.098
 to 0.075 and is no longer significant.
@@ -3066,7 +3159,9 @@ Self-scored against reference-scored (JITLine, B-SZZ, $k$-fold) &
 Self-scored against reference-scored (JITLine, B-SZZ, chronological) &
 +0.098 [+0.051, +0.141] & +0.075 [+0.002, +0.135] \\
 Reference against B-SZZ training labels (ORB, prequential) &
-+0.041 [+0.022, +0.052] & +0.043 [+0.021, +0.067] \\
+$-$0.003 [$-$0.017, +0.019] & $-$0.006 [$-$0.024, +0.021] \\
+Reference against R-SZZ training labels (ORB, prequential) &
++0.059 [+0.037, +0.091] & +0.067 [+0.036, +0.151] \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -3076,12 +3171,14 @@ Reference against B-SZZ training labels (ORB, prequential) &
 RQ2 asked how the choice of the label source affects the measured
 performance of JIT-SDP models under different evaluation settings.
 
-The label source has a clear effect when the models are evaluated
-realistically. An online learner trained on the labels of any of the six SZZ
-variants performs worse, with respect to the reference labels, than the same
-learner trained on the reference labels. The loss is between 0.034 and 0.064
-MCC. Since the reference-trained model itself reaches only 0.097, this is a
-substantial part of the performance that can be achieved.
+The label source has a clear effect for most variants when the models are
+evaluated realistically. ORB trained on the labels of AG-SZZ, MA-SZZ, R-SZZ or
+RA-SZZ performs worse, with respect to the reference labels, than ORB trained
+on the reference labels, by 0.054 to 0.062 MCC. Since the reference-trained
+model itself reaches only 0.069, these variants leave the learner almost
+nothing of the performance that can be achieved. The loss with L-SZZ is
+smaller (0.026) and not significant after the global correction, and with
+B-SZZ, the variant with the most false positives, there is no loss at all.
 
 The evaluation procedure has a larger effect on the measured performance
 than the label source. Random cross-validation increases the MCC of the
@@ -3102,12 +3199,12 @@ Some limits of these conclusions should be stated. The absolute performance
 of all models is low, so the results say little about how useful JIT-SDP
 would be with better labels. The results do not show which property of the
 SZZ labels causes the loss in the online setting. And the experiment on label
-delay and model adaptation remained inconclusive. These points define the
-work of the next stages.
+delay and model adaptation remained inconclusive. The second and the third
+point are taken up in the next two chapters.
 
 \section{Summary of Findings}\label{sec:res-summary}
 
-Table~\ref{tab:findings} summarises the main findings of the second stage
+Table~\ref{tab:findings} summarises the main findings for RQ1 and RQ2
 together with the evidence for each.
 
 \begin{table}[htbp]
@@ -3135,8 +3232,9 @@ $+0.034$, not significant \\
 further. & Up to $+0.230$ MCC for JITLine with B-SZZ; the errors of B-SZZ are
 learnable (AUC 0.60 against 0.51) \\
 7 & In the online setting with verification latency, training on SZZ labels
-reduces the performance. & Loss of 0.034 to 0.064 MCC; significant for five
-of six variants after global correction \\
+reduces the performance for most variants, but not for B-SZZ. & Loss of
+0.054 to 0.062 MCC for four variants, significant after global correction;
+no loss with B-SZZ \\
 8 & The effect of label delay could not be separated reliably with 21
 projects. & All comparisons of the four-cell experiment not significant \\
 \bottomrule
@@ -3144,20 +3242,850 @@ projects. & All comparisons of the four-cell experiment not significant \\
 \end{table}
 
 % ============================================================================
+\chapter{Mechanism of the Noise Effect}\label{ch:mechanism}
+% ============================================================================
+
+Chapter~\ref{ch:results} showed that ORB trained on the labels of four SZZ
+variants performs much worse than ORB trained on the reference labels, by
+0.054 to 0.062 MCC, whereas the loss with L-SZZ is smaller and with B-SZZ
+there is none. The comparison of label sources cannot show why, because two
+SZZ variants differ at the same time in the number of false positives, in the
+number of false negatives and in the arrival times of their labels. This
+chapter answers RQ3: through which mechanism does label noise reduce the
+performance of an online learner, and which of the two types of error is
+responsible?
+
+Two experiments are used. In the \emph{repair experiment}, the real B-SZZ
+labels are corrected with the help of the reference labels, one type of error
+at a time, while everything else is kept fixed. In the \emph{noise injection
+experiment}, the reference labels are flipped at controlled levels, with the
+two types of error mixed in the proportions measured for the SZZ variants. In
+both experiments the training weight that ORB gives to each defect label is
+recorded. ORB is used with the settings of its authors; results for the
+tuned settings of Chapter~\ref{ch:nalearner} are mentioned where they differ.
+
+\section{Design of the Experiments}\label{sec:mech-design}
+
+\subsection{Repair of the B-SZZ labels}
+
+B-SZZ was chosen for the repair because it contains many errors of both types:
+6,565 false positives and 837 false negatives
+(Section~\ref{sec:res-quality}). From its labels, the conditions of
+Table~\ref{tab:repair-conditions} were constructed. ORB is trained on each of
+them under identical conditions: the same commit stream, the same random
+seeds and the same prequential evaluation with verification latency
+(Section~\ref{sec:latency-method}). All predictions are scored against the
+reference labels. Since only the training labels differ between the
+conditions, a difference in performance can be attributed to the repair.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Label conditions of the repair experiment.}
+\label{tab:repair-conditions}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Condition & Construction \\
+\midrule
+B-SZZ & The B-SZZ labels without change \\
+False positives removed & B-SZZ labels in which every false positive is set to
+clean (6,565 labels changed) \\
+False negatives restored & B-SZZ labels in which every false negative is set
+to defect-introducing (837 labels changed) \\
+Reference & The reference labels \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The repair uses the reference labels to find the wrong labels, so it is not a
+method that could be applied in practice. It shows how much performance would
+be recovered if the errors of one type were known. A restored false negative
+is a commit that B-SZZ did not link to any bug-fixing commit, so the date at
+which its label would arrive is not known. Its arrival time is drawn at
+random from the observed distribution of verification latencies. The same is
+done for the reference labels without a known arrival time, so that the
+reference condition is treated in the same way.
+
+\subsection{Injection of noise into the reference labels}
+
+The second experiment starts from the reference labels and flips a controlled
+fraction of them. This fraction, called the \emph{dose}, is the expected
+fraction of all commits whose label is flipped, and it is varied from 5\% to
+30\% in steps of 5\%. Four noise profiles determine how the flips are divided
+between the two classes (Table~\ref{tab:profiles}). Three of them keep the
+ratio between the false-alarm rate $\rhoz$ and the miss rate $\rhoo$ that was
+measured for one of the SZZ variants, and the fourth flips both classes at the
+same rate. In each profile the two rates are scaled together so that the
+expected fraction of flipped labels equals the dose.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Noise profiles of the injection experiment. The rates are those
+measured in Section~\ref{sec:res-quality}; only their ratio is kept.}
+\label{tab:profiles}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Profile & Taken from & $\rhoz$ & $\rhoo$ \\
+\midrule
+FP-heavy & B-SZZ & 0.263 & 0.359 \\
+Intermediate & RA-SZZ & 0.181 & 0.562 \\
+FN-heavy & L-SZZ & 0.067 & 0.733 \\
+Symmetric & (equal rates) & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every condition is run under three regimes of label delay. In the regime
+\emph{without delay}, the label of each commit is given to the learner
+directly after the commit has been predicted. In the regime with a
+\emph{fixed delay}, every label is given 90 days after the commit. In the
+\emph{realistic} regime, the labels arrive as described in
+Section~\ref{sec:latency-method}. The first regime is the control for the
+effect of verification latency. With 21 projects, ten seeds, four profiles,
+six doses and three regimes, the experiment consists of 15,120 runs for each
+learner.
+
+\subsection{Recording of the learner's state}
+
+To record the training weight $k$ that ORB gives to each defect label
+(Section~\ref{sec:models}), the published learner is run through a subclass
+that only counts these weights and changes nothing else. On every stream it
+was checked that the subclass gives exactly the predictions of the published
+learner. For each run the number of defect labels the learner receives and
+the number of them that are defect-inducing according to the reference are
+also recorded.
+
+\subsection{Statistical analysis}
+
+The tests follow Section~\ref{sec:stats}: the seeds are averaged within each
+project, the conditions are compared with the Wilcoxon signed-rank test over
+the 21 projects, and the Hodges--Lehmann estimate, its bootstrap confidence
+interval and the rank-biserial correlation are reported. The $p$-values of
+the repair experiment are corrected with the method of Holm over all its 24
+comparisons (three repairs, two measures and the four learners of this
+chapter and the next). The time-averaged MCC is the primary measure, and the
+time-averaged G-mean is also tested here, because the two measures react
+differently to the repairs.
+
+A non-significant difference does not show that two conditions are equal. To
+test whether restoring the false negatives has \emph{no} effect, the two
+one-sided tests (TOST) procedure~\cite{schuirmann1987tost} is used. It tests
+whether the difference lies within a margin around zero; the margin is
+$\pm 0.02$ MCC. For the injection experiment, the loss per 10\% of flipped
+labels is estimated by a straight line fitted to the mean value over the
+doses. The line is fitted only over the doses at which the stream still
+contains genuine defect labels, for the reason explained in
+Section~\ref{sec:mech-dose}.
+
+\section{Results}
+
+\subsection{Repair of the B-SZZ labels}\label{sec:mech-repair}
+
+Table~\ref{tab:repair} and Figure~\ref{fig:repair} give the result. None of
+the repairs raises the MCC. Removing the false positives of B-SZZ gives a
+mean of 0.071 against 0.066, but the paired estimate is $-0.001$ and the
+repaired labels are better in only 8 of 21 projects; a few projects gain
+much, most do not. In G-mean the removal is clearly harmful: it falls from
+0.473 to 0.406, in 18 of 21 projects. Restoring the false negatives changes
+neither measure, and the TOST procedure shows that its effect on MCC is
+equivalent to zero within the margin ($p = 0.0002$). The reference labels are
+not better than the B-SZZ labels either.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Result of the repair experiment for ORB (21 projects, time-averaged
+values, scored against the reference labels). Differences are relative to the
+unchanged B-SZZ labels; $p$-values are corrected over all 24 comparisons of
+the experiment.}
+\label{tab:repair}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{MCC} & \multicolumn{3}{c}{G-mean} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Condition & Mean & HL (projects) & $p$ & Mean & HL (projects) & $p$ \\
+\midrule
+B-SZZ (unchanged) & 0.066 & -- & -- & 0.473 & -- & -- \\
+False positives removed & 0.071 & $-0.001$ (8/21) & 1.00 & 0.406 & $-0.062$ (3/21) & 0.023 \\
+False negatives restored & 0.067 & $+0.000$ (11/21) & 1.00 & 0.482 & $+0.006$ (14/21) & 0.87 \\
+Reference labels & 0.058 & $-0.011$ (6/21) & 1.00 & 0.432 & $-0.035$ (5/21) & 0.87 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_repair}
+\caption{Mean MCC (a) and G-mean (b) of ORB trained on the reference labels,
+on the B-SZZ labels after each repair, and on the unchanged B-SZZ labels.
+Error bars: 95\% bootstrap intervals of the mean over the 21 projects.}
+\label{fig:repair}
+\end{figure}
+
+The same pattern holds for ORB with the tuned settings and for the model of
+Chapter~\ref{ch:nalearner}: removing the false positives lowers the G-mean by
+0.070 to 0.072 without a significant change in MCC, and restoring the false
+negatives has no effect. For this learner, the false positives of B-SZZ are
+therefore not what costs performance. Removing them makes the defect labels
+rarer, and the learner then predicts the defect class less often and finds
+fewer of the defects.
+
+\subsection{Injected noise}\label{sec:mech-dose}
+
+Figure~\ref{fig:dose} shows the MCC of ORB as the dose increases, for the
+four profiles and the three delay regimes, and Table~\ref{tab:slopes} gives
+the loss per 10\% of flipped labels. The FN-heavy profile reduces the MCC
+fastest, four to eight times as fast as the FP-heavy and the symmetric profile.
+In G-mean the difference is even larger: with a delay, FP-heavy and symmetric
+noise leave the G-mean practically unchanged (slopes between $-0.002$ and
+$+0.001$), whereas FN-heavy noise lowers it by 0.034 to 0.035 per 10\%.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_dose}
+\caption{Mean MCC of ORB (21 projects) when the reference labels are flipped
+at increasing doses, for the four noise profiles and the three regimes of
+label delay.}
+\label{fig:dose}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Loss of MCC per 10\% of flipped labels for ORB, fitted over the doses
+at which genuine defect labels remain (21 projects).}
+\label{tab:slopes}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Profile & No delay & Fixed 90-day delay & Realistic delay \\
+\midrule
+FN-heavy & $-0.076$ & $-0.050$ & $-0.044$ \\
+Intermediate & $-0.039$ & $-0.024$ & $-0.022$ \\
+FP-heavy & $-0.018$ & $-0.009$ & $-0.010$ \\
+Symmetric & $-0.014$ & $-0.006$ & $-0.007$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The dose is a fraction of \emph{all} commits. Since only 8.5\% of the commits
+are defect-introducing, a profile that flips mainly defect labels removes a
+large share of them already at a small dose. Table~\ref{tab:survival} shows
+the fraction of genuine defect labels that remains in the stream. Under the
+FN-heavy profile, 44\% remain at a dose of 0.10 and none at a dose of 0.30.
+At that dose the stream still contains about 204 positive labels per project,
+but every one of them is a flipped clean commit. For this reason the slopes
+are fitted only over the doses at which genuine defect labels remain.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Fraction of the genuine defect labels that remains in the stream at
+each dose.}
+\label{tab:survival}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Profile & 0.05 & 0.10 & 0.15 & 0.20 & 0.25 & 0.30 \\
+\midrule
+FN-heavy & 0.720 & 0.440 & 0.183 & 0.056 & 0.010 & 0.000 \\
+Intermediate & 0.873 & 0.748 & 0.614 & 0.488 & 0.365 & 0.233 \\
+FP-heavy & 0.938 & 0.868 & 0.804 & 0.739 & 0.669 & 0.601 \\
+Symmetric & 0.953 & 0.902 & 0.850 & 0.801 & 0.753 & 0.699 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Taken together with the repair experiment, the injection shows that for this
+learner the loss of genuine defect labels is the costly error, whereas wrong
+defect labels cost little. When few genuine defect labels remain, the
+learner cannot learn the defect class, however its weights are set. When
+wrong defect labels are added, the genuine ones are still present, and the
+extra labels make the learner predict the defect class more often, which
+keeps the recall of that class up.
+
+\subsection{Effect of verification latency}
+
+The comparison of the delay regimes in Table~\ref{tab:slopes} shows that
+verification latency reduces the sensitivity of the learner to label quality.
+Without delay, the slopes are one and a half to two and a half times as
+steep as with a delay, for every profile. At the lowest dose, the mean MCC is 0.080 without
+delay, 0.054 with the fixed delay and 0.042 with the realistic delay.
+Verification latency therefore both lowers the performance and flattens its
+response to the quality of the labels. In a realistic setting, better labels
+gain less than they would in a setting without delay, which is a further
+reason why studies of label noise with batch evaluation may overstate what
+cleaning the labels can achieve. The experiment of
+Section~\ref{sec:label-source} could not establish an effect of label delay,
+because the labels and the delay changed at the same time; with the labels
+controlled, the effect is visible.
+
+\subsection{Training weight of the defect labels}
+
+Figure~\ref{fig:weight} shows the mean training weight that ORB gives to a
+defect label, under the fixed delay. Plotted against the dose, the four
+profiles give different curves. Plotted against the number of defect labels
+that the learner actually receives, all 24 profile and dose combinations lie
+on one curve, and the weight falls as the number of defect labels rises
+(Spearman $\rho = -1.00$ over the 24 combinations). Table~\ref{tab:weight}
+gives four examples. The same holds for the tuned settings ($\rho = -1.00$).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_weight}
+\caption{Mean training weight of ORB for defect labels, against the dose (a)
+and against the number of defect labels delivered per project (b), with the
+fixed 90-day delay.}
+\label{fig:weight}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Defect labels received by ORB and the mean training weight it gives
+them (mean per project, fixed delay).}
+\label{tab:weight}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Profile and dose & Defect labels & Of which genuine & Mean weight \\
+\midrule
+FN-heavy, 0.05 & 113 & 80 & 28.7 \\
+Symmetric, 0.05 & 164 & 106 & 17.3 \\
+FN-heavy, 0.30 & 204 & 0 & 12.1 \\
+Symmetric, 0.30 & 436 & 78 & 4.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This follows from Equations~\ref{eq:oob} and~\ref{eq:orb}: the fewer defect
+labels arrive, the larger $\rho_0/\rho_1$ and, since the model then predicts
+the defect class rarely, the larger the boosting factor. ORB compensates for
+the scarcity of defect labels, and it cannot know whether they are correct.
+The compensation does not create information, however. When most genuine
+defect labels are missing, the few that remain receive very large weights
+but are too few for the trees to learn the defect class, which is why
+FN-heavy noise is the most harmful. Wrong defect labels, on the other hand,
+are learned with smaller weights when defect labels are plentiful, and their
+main effect is that the learner predicts the defect class more often.
+
+\section{Discussion and Answer to RQ3}
+
+RQ3 asked through which mechanism label noise reduces the performance of an
+online learner, and which type of error is responsible.
+
+ORB weights each defect label according to how many such labels it receives
+and how often it predicts the defect class, not according to whether the
+label is correct. It therefore compensates for missing defect labels, but
+the compensation cannot replace the information of the genuine labels that
+are lost. For this learner, the loss of genuine defect labels is the costly
+error: per flipped label, noise that consists mainly of false negatives
+reduces the MCC four to six times as fast as noise that consists mainly of
+false positives. Wrong defect labels cost little; removing the 6,565 false
+positives of B-SZZ does not raise the MCC and lowers the G-mean, because the
+extra labels keep the recall of the defect class up. Restoring B-SZZ's 837
+false negatives has no effect, since B-SZZ already provides more defect
+labels than any other source. Verification latency lowers the performance
+and also reduces the sensitivity of the learner to the quality of its labels.
+
+The comparison of real label sources in Chapter~\ref{ch:results} fits this
+picture only partly. B-SZZ, which loses least of its defect labels, costs
+nothing, but L-SZZ, which loses most of them, costs less than AG-SZZ, MA-SZZ,
+R-SZZ and RA-SZZ. The real variants differ in several properties at the same
+time, and their errors depend on the commit, so a single property does not
+explain all of them.
+
+These conclusions have limits. All repairs use the reference labels, so they
+show what would be gained if the errors were known, not what a method can
+achieve. The mechanism is specific to learners whose training weights depend
+on the class proportions and on their recent predictions, as in OOB and ORB.
+The restored false negatives and some reference labels need imputed arrival
+times.
+
+The results lead to three requirements for a learner that is less affected by
+SZZ noise, which are used in Chapter~\ref{ch:nalearner}.
+
+\begin{enumerate}[leftmargin=*]
+\item It should not remove defect labels: discarding doubtful positive labels
+lowers the recall of the defect class, and removing even all false positives
+does not raise the MCC.
+\item It should make better use of the defect labels it receives, since
+their scarcity, not their errors, limits this learner.
+\item It must not reduce the performance on clean labels, since a user does
+not know in advance how noisy the labels are.
+\end{enumerate}
+
+% ============================================================================
+\chapter{Noise-Aware Online Learning}\label{ch:nalearner}
+% ============================================================================
+
+Chapter~\ref{ch:mechanism} showed that ORB compensates for scarce defect labels
+without regard to their correctness, and that for this learner the loss of
+genuine defect labels costs more than the presence of wrong ones. This chapter
+answers RQ4: can an online learner be modified so that it loses less
+performance when it is trained on SZZ labels, without access to clean labels
+and without losing performance when the labels are clean? The goal set for
+the thesis is a model that performs better than ORB on noisy labels in both
+MCC and G-mean.
+
+The baseline is the published ORB, both with the settings of its authors and
+with settings tuned to this data by the authors' own grid search
+(Section~\ref{sec:na-tuning}). The proposed model, NA-ORB, is built on the
+published learner and changes only how it uses the labels and the change
+metrics (Section~\ref{sec:na-design}). Its parts were selected on three
+projects (Section~\ref{sec:na-dev}) and then tested on the other eighteen in a
+test whose hypotheses were fixed in advance (Section~\ref{sec:na-test}).
+
+\section{Experimental Protocol}\label{sec:na-protocol}
+
+\paragraph{Tuning and test projects.} A model has settings that must be
+chosen, and choosing them on the projects on which it is then evaluated makes
+the result optimistic. Three projects, commons-scxml, opennlp and
+commons-math, were therefore set aside. The settings of ORB and of NA-ORB were
+selected on them only, and all results in this chapter are reported on the
+other 18 projects unless stated otherwise.
+
+\paragraph{Hypotheses fixed in advance.} Before the test was run, the
+configuration of NA-ORB, the hypotheses, the criterion for success and the
+correction for multiple comparisons were committed to the project repository,
+whose history records this order. Analyses decided after the results were
+seen are called \emph{exploratory}.
+
+\paragraph{Criterion for success.} NA-ORB is considered better than ORB on
+noisy labels only if it is significantly better on the six SZZ label sets in
+both the time-averaged MCC and the time-averaged G-mean. Since a user does not
+know in advance how noisy the labels are, it must also not be worse on the
+reference labels.
+
+\paragraph{Evaluation.} All models are evaluated as in the online setting of
+Chapter~\ref{ch:results}: prequential evaluation on the commit stream with
+verification latency ($W = 90$ days), scoring against the reference labels,
+ten seeds, and paired tests over the projects (Section~\ref{sec:stats}).
+Table~\ref{tab:na-models} lists the models.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Models compared in this chapter.}
+\label{tab:na-models}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Model & Description \\
+\midrule
+ORB & The published learner with its authors' settings (Section~\ref{sec:models}) \\
+ORB (tuned) & The published learner with settings selected by its authors' grid
+search on the tuning projects (Section~\ref{sec:na-tuning}) \\
+NA-ORB & ORB (tuned) with log-transformed change metrics and confidence
+damping of the training weights (Section~\ref{sec:na-design}) \\
+NA-ORB without damping & NA-ORB with the log transform only, used to separate
+the contributions of the two parts \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Tuning of ORB}\label{sec:na-tuning}
+
+The authors of ORB chose its settings by a grid search on the first 5,000
+commits of each of their datasets (Section~\ref{sec:models}). Those settings
+were selected for projects in which about 20\% of the commits are
+defect-inducing, whereas in JIT-Defects4J the share is 8.5\%. To compare
+NA-ORB with ORB at its best rather than at settings chosen for other data,
+the same grid search was repeated on the three tuning projects. In the first
+stage, the 729 combinations of the authors' grid were evaluated: window
+$ws \in \{50, 100, 200\}$, threshold $th \in \{0.3, 0.4, 0.5\}$,
+$l_0 \in \{5, 10, 15\}$, $l_1 \in \{6, 12, 18\}$, $m \in \{1.5, 2, e\}$ and
+noise threshold $o \in \{3, 5, 7\}$, with 20 trees and decay 0.99. In the
+second stage, the ensemble size $\{10, 20, 30, 40\}$ and the decay
+$\{0.9, 0.99, 0.999\}$ were varied with the best combination of the first
+stage. The learner was trained on the six SZZ label sets and scored against
+the reference labels, with three seeds. The setting with the best mean rank
+over the time-averaged MCC and G-mean was selected, a rule fixed before the
+search.
+
+The selected setting is $ws = 50$ and $th = 0.3$, with the authors' values for
+the other parameters, 40 trees and decay 0.99. The noise threshold made no
+difference, because no defect-labelled commit in these projects has exactly
+the same change metrics as three earlier clean commits, so the safety
+mechanism never acts. On the tuning projects, the tuning raised the mean MCC
+on SZZ labels from 0.021 to 0.044 and the G-mean from 0.385 to 0.399.
+
+\section{Design of NA-ORB}\label{sec:na-design}
+
+NA-ORB is a subclass of the published learner. It reimplements only the
+training step, following the compiled code of the release, and adds optional
+parts. With every part switched off it gives exactly the predictions of the
+published learner, which was checked on every stream of every experiment. The
+release is licensed under Creative Commons Attribution-ShareAlike 3.0, which
+permits this adaptation with attribution. Four parts were considered.
+
+\paragraph{Confidence damping.} For a training example $(x, y)$, let $p_1$ be
+the probability of the defect class given by the ensemble just before the
+example is learned, and let $p_y = p_1$ if $y = 1$ and $p_y = 1 - p_1$ if
+$y = 0$. For each class, the values $p_y$ of the last $W$ examples with that
+label are kept, and their mean is denoted by $\bar{m}_y$. The
+\emph{confidence} of the label is
+\begin{equation}
+c = \max\bigl(0.05,\ \min(1,\ p_y / \bar{m}_y)\bigr).
+\label{eq:confidence}
+\end{equation}
+It compares how strongly the model supports this label with the recent
+average for the same class; until 30 examples of a class have been seen,
+$c = 1$. A ratio to the class average is used instead of a fixed threshold
+because the defect class is rare, so the model gives low probabilities to
+almost all commits, including the defect-inducing ones. Damping replaces the
+training weight $k \ge 1$ of ORB by
+\begin{equation}
+w = 1 + (k - 1)\, c,
+\label{eq:damping}
+\end{equation}
+so that a label with full confidence is learned as in ORB and a doubtful label
+about once instead of many times. No label is removed, in line with the first
+requirement of Chapter~\ref{ch:mechanism}.
+
+\paragraph{Rescue.} A clean-labelled example that the model predicts as
+defective with a probability of at least $\min(1.25\,\bar{m}_1, 0.95)$ is
+learned as a defect example with half weight. This part targets missing defect
+labels.
+
+\paragraph{Weight limit.} The training weight is limited to $w \le 20$ (or 10).
+ORB gives scarce defect labels weights of 30 and more
+(Table~\ref{tab:weight}), and a limit reduces the influence of a single
+label.
+
+\paragraph{Log transform of the change metrics.} The published learner
+receives the change metrics without transformation. Most of them are counts
+and sizes with very skewed distributions, which is unfavourable for the
+naive Bayes predictors in the leaves of Hoeffding trees and for their split
+estimates, and in the JIT-SDP literature they are usually log-transformed
+before learning~\cite{kamei2013jit}. NA-ORB can give the learner
+$\mathrm{sign}(x)\log(1+|x|)$ of the thirteen numeric metrics instead of the
+raw values (FIX is a binary attribute and stays unchanged). This part is not
+specific to noise; it was included because the first requirement of
+Chapter~\ref{ch:mechanism} asks for better use of the labels the learner
+receives.
+
+\section{Development on the Tuning Projects}\label{sec:na-dev}
+
+The parts were selected in three rounds on the tuning projects, with the six
+SZZ label sets and the reference labels and three seeds. The rule, fixed in
+the code before the first round, was the following. A candidate is eligible
+if, averaged over the three projects, it loses at most 0.02 against
+ORB (tuned) on the reference labels in both MCC and G-mean, and gains on the
+SZZ labels in both. Among the eligible candidates, the best mean rank of the
+two gains on SZZ labels wins, and a tie goes to the candidate with fewer
+parts. Table~\ref{tab:na-dev} summarises the rounds.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Development rounds on the tuning projects: gain over ORB (tuned) on
+the SZZ labels (mean of the six sets) and on the reference labels.}
+\label{tab:na-dev}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{SZZ labels} & \multicolumn{2}{c}{Reference labels} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Round & Candidate & MCC & G-mean & MCC & G-mean \\
+\midrule
+1 & Damping & $-0.007$ & $-0.006$ & $+0.001$ & $+0.003$ \\
+ & Rescue & $-0.015$ & $-0.018$ & $+0.009$ & $+0.007$ \\
+ & Limit 20 & $+0.009$ & $-0.035$ & $+0.002$ & $-0.055$ \\
+ & Damping and limit 20 & $+0.010$ & $-0.029$ & $+0.005$ & $-0.045$ \\
+2 & Log transform & $+0.040$ & $+0.041$ & $+0.038$ & $+0.051$ \\
+ & Log transform and damping & $+0.043$ & $+0.046$ & $+0.038$ & $+0.049$ \\
+ & Log transform, damping and limit 20 & $+0.046$ & $-0.005$ & $+0.047$ & $+0.034$ \\
+ & Log transform and rescue & $+0.035$ & $+0.019$ & $+0.042$ & $+0.050$ \\
+3 & Log transform and damping, $W = 200$ & $+0.044$ & $+0.046$ & $+0.038$ & $+0.050$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the first round, all eleven combinations of damping, rescue and the limit
+were tried and none was eligible: the limit raised the MCC but lowered the
+G-mean, because it reduces the weight of the defect labels and with it the
+recall of the defect class, and damping and rescue lowered both measures. In
+the second round, the log transform was added. It gave a large gain in both
+measures, and log transform with damping was the best eligible candidate; the
+limit again lowered the G-mean. In the third round, variants of damping
+(windows of 200 and 1,000 examples, a minimum confidence of 0.2, damping of
+defect labels only) and a more cautious rescue were compared; they differed by
+less than 0.002, and the rule selected a window of $W = 200$. NA-ORB is
+therefore ORB (tuned) with log-transformed metrics and confidence damping with
+$W = 200$. Algorithm~\ref{alg:naorb} gives its training step.
+
+\begin{algorithm}[htbp]
+\caption{Training step of NA-ORB for a labelled commit $(x, y)$. $x$ holds the
+log-transformed change metrics; $W_0$ and $W_1$ hold the last 200 values $p_y$
+of each class and $\bar{m}_0$, $\bar{m}_1$ are their means;
+$\lambda_{\mathrm{OOB}}$ and $OBF$ are computed as in
+Equations~\ref{eq:oob} and~\ref{eq:orb}.}
+\label{alg:naorb}
+\begin{algorithmic}[1]
+\State $p_1 \gets$ probability of the defect class given by the ensemble for $x$
+\State $p_y \gets p_1$ if $y = 1$, otherwise $1 - p_1$
+\State $c \gets 1$ if $|W_y| < 30$, otherwise $c \gets \max\bigl(0.05,\ \min(1,\ p_y/\bar{m}_y)\bigr)$ \Comment{confidence}
+\State append $p_y$ to $W_y$
+\State update the class proportions $\rho_0, \rho_1$; compute $OBF$ from the recent predictions
+\For{each tree $h_j$ of the ensemble}
+  \State $k \gets \lfloor k_0 \cdot OBF \rfloor$ with $k_0 \sim \mathrm{Poisson}(\lambda_{\mathrm{OOB}}(y))$ \Comment{as in ORB}
+  \If{$k \ge 1$} train $h_j$ on $(x, y)$ with weight $1 + (k - 1)\,c$ \Comment{damping} \EndIf
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+As in ORB, defect-labelled commits are first placed in the learner's buffer
+and learned in step with the clean examples. Prediction is unchanged. The
+additional cost is one prediction of the ensemble per training example and
+the update of two windows of 200 values.
+
+\section{Registered Results}\label{sec:na-test}
+
+The test used the 18 test projects, the six SZZ label sets and the reference
+labels, and ten seeds. The two primary hypotheses compare NA-ORB with ORB
+(tuned) on the six SZZ label sets together, in time-averaged MCC (P1) and in
+time-averaged G-mean (P2); for each project the values are averaged over the
+six label sets, and the two tests are corrected together with the method of
+Holm. Sixteen secondary tests, corrected together, compare the two models on
+each SZZ label set in both measures, compare NA-ORB with ORB at its authors'
+settings, and test non-inferiority on the reference labels with a margin of
+0.02. Table~\ref{tab:na-tests} gives the results, and
+Figures~\ref{fig:na-models} and~\ref{fig:na-paired} show them.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{2.5pt}
+\caption{Registered tests of NA-ORB (18 test projects, ten seeds,
+time-averaged values). ``Projects'' is the number of projects in which
+NA-ORB is better.}
+\label{tab:na-tests}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Test & NA-ORB & Other & Difference & 95\% CI & Projects & $p$ (Holm) \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Primary, against ORB (tuned) on the six SZZ label sets}} \\
+P1: MCC & 0.087 & 0.028 & $+0.057$ & [$+0.040$, $+0.077$] & 17/18 & $<$0.001 \\
+P2: G-mean & 0.479 & 0.419 & $+0.059$ & [$+0.037$, $+0.083$] & 16/18 & $<$0.001 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Secondary, against ORB (tuned), MCC}} \\
+B-SZZ & 0.107 & 0.066 & $+0.043$ & [$+0.022$, $+0.057$] & 16/18 & 0.002 \\
+AG-SZZ & 0.075 & 0.019 & $+0.053$ & [$+0.029$, $+0.079$] & 17/18 & 0.001 \\
+MA-SZZ & 0.082 & 0.019 & $+0.056$ & [$+0.035$, $+0.088$] & 17/18 & $<$0.001 \\
+L-SZZ & 0.102 & 0.042 & $+0.054$ & [$+0.034$, $+0.082$] & 17/18 & $<$0.001 \\
+R-SZZ & 0.069 & 0.005 & $+0.061$ & [$+0.032$, $+0.094$] & 16/18 & 0.002 \\
+RA-SZZ & 0.089 & 0.016 & $+0.073$ & [$+0.050$, $+0.092$] & 16/18 & $<$0.001 \\
+\multicolumn{7}{@{}l}{\emph{Secondary, against ORB (tuned), G-mean}} \\
+B-SZZ & 0.520 & 0.475 & $+0.042$ & [$+0.024$, $+0.065$] & 16/18 & 0.002 \\
+AG-SZZ & 0.466 & 0.412 & $+0.054$ & [$+0.023$, $+0.084$] & 13/18 & 0.003 \\
+MA-SZZ & 0.479 & 0.420 & $+0.053$ & [$+0.032$, $+0.083$] & 16/18 & 0.001 \\
+L-SZZ & 0.476 & 0.411 & $+0.064$ & [$+0.036$, $+0.095$] & 15/18 & 0.002 \\
+R-SZZ & 0.452 & 0.389 & $+0.065$ & [$+0.031$, $+0.093$] & 13/18 & 0.002 \\
+RA-SZZ & 0.478 & 0.408 & $+0.078$ & [$+0.039$, $+0.101$] & 15/18 & 0.002 \\
+\multicolumn{7}{@{}l}{\emph{Secondary, other comparisons}} \\
+ORB, SZZ labels, MCC & 0.087 & 0.016 & $+0.070$ & [$+0.048$, $+0.091$] & 17/18 & $<$0.001 \\
+ORB, SZZ labels, G-mean & 0.479 & 0.405 & $+0.071$ & [$+0.045$, $+0.102$] & 16/18 & 0.001 \\
+Reference, non-inferiority, MCC & 0.125 & 0.080 & $+0.043$ & [$+0.019$, $+0.067$] & 15/18 & $<$0.001 \\
+Reference, non-inferiority, G-mean & 0.458 & 0.411 & $+0.045$ & [$+0.016$, $+0.075$] & 15/18 & 0.002 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both primary tests pass: NA-ORB is better than the tuned ORB on SZZ labels in
+MCC (0.087 against 0.028, 17 of 18 projects) and in G-mean (0.479 against
+0.419, 16 of 18 projects), so the criterion for success is met. All
+secondary tests pass as well. NA-ORB is better on every SZZ label set, better
+than ORB at its authors' settings, and on the reference labels it is not only
+non-inferior but better (0.125 against 0.080 MCC).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_models}
+\caption{Mean MCC and G-mean of ORB, ORB (tuned), NA-ORB without damping and
+NA-ORB for each source of training labels (18 test projects). All models are
+scored against the reference labels.}
+\label{fig:na-models}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{fig_paired}
+\caption{MCC (a) and G-mean (b) of NA-ORB against ORB (tuned) for each of the
+18 test projects, averaged over the six SZZ label sets. Points above the
+dashed line are projects in which NA-ORB is better.}
+\label{fig:na-paired}
+\end{figure}
+
+\section{Contribution of the Two Parts}\label{sec:na-ablation}
+
+NA-ORB without damping was run on the same projects and seeds, which
+separates the two parts (exploratory). Table~\ref{tab:na-ablation} gives the
+paired estimates.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Contribution of the log transform and of damping (exploratory, 18
+test projects; $p$ before correction).}
+\label{tab:na-ablation}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Part & Labels & Measure & Difference [95\% CI] & Projects & $p$ \\
+\midrule
+Log transform & SZZ & MCC & $+0.046$ [$+0.035$, $+0.068$] & 18/18 & $<$0.001 \\
+ & SZZ & G-mean & $+0.053$ [$+0.033$, $+0.074$] & 17/18 & $<$0.001 \\
+Damping & SZZ & MCC & $+0.007$ [$+0.003$, $+0.012$] & 13/18 & 0.009 \\
+ & SZZ & G-mean & $+0.005$ [$-0.001$, $+0.011$] & 14/18 & 0.10 \\
+ & Reference & MCC & $+0.003$ [$-0.001$, $+0.007$] & 13/18 & 0.15 \\
+ & Reference & G-mean & $+0.001$ [$-0.001$, $+0.009$] & 14/18 & 0.11 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Most of the gain comes from the log transform, which helps on the reference
+labels as much as on the SZZ labels. Damping adds a smaller gain that is
+significant on the SZZ labels in MCC and about twice as large there as on the
+reference labels. Together, the two parts reduce the cost of the label noise:
+the difference between the reference labels and the SZZ labels falls from
+0.052 MCC for ORB (tuned) to 0.037 for NA-ORB.
+
+\section{Behaviour of the Model}
+
+Table~\ref{tab:na-behaviour} shows what the models predict on the SZZ label
+sets of the test projects. The proportion of defect-introducing commits is
+8.5\%.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Predictions of the models on SZZ labels (pooled over commits, six
+label sets and ten seeds, 18 test projects; recall and precision with respect
+to the reference labels).}
+\label{tab:na-behaviour}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & Commits flagged & Precision & Recall & Recall of clean commits \\
+\midrule
+ORB & 36.1\% & 0.092 & 0.387 & 0.641 \\
+ORB (tuned) & 33.7\% & 0.097 & 0.381 & 0.667 \\
+NA-ORB & 31.7\% & 0.129 & 0.475 & 0.698 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+NA-ORB flags fewer commits and finds more defects: its recall of the defect
+class is higher and so is its recall of the clean class. Damping lowers the
+mean training weight of the defect labels from 22.7 to 19.1. The model
+remains a weak predictor in absolute terms: it flags about one commit in
+three, and about one flagged commit in eight is defect-introducing according
+to the reference. In the individual projects the share of flagged commits
+lies between 18\% and 45\%.
+
+\section{Behaviour under Injected Noise}\label{sec:na-dose}
+
+The noise injection experiment of Chapter~\ref{ch:mechanism} was also run
+with NA-ORB, NA-ORB without damping and ORB (tuned) (exploratory; 18 test
+projects, fixed delay). Figure~\ref{fig:na-dose} shows the differences.
+NA-ORB is better than ORB (tuned) under every profile, on average over the
+doses by 0.027 to 0.033 MCC and 0.025 to 0.035 G-mean (15 to 17 of 18
+projects, $p < 0.001$). Its lead shrinks as the dose grows, for example from
+0.047 to 0.008 MCC under FN-heavy noise, because the log transform helps most
+when the labels carry information. Damping adds 0.004 to 0.005 MCC under the
+FP-heavy ($p = 0.021$), symmetric ($p = 0.008$) and intermediate
+($p = 0.034$) profiles and nothing under the FN-heavy profile ($p = 0.50$).
+It therefore acts on wrong defect labels, not on missing ones, and its effect
+does not grow with the dose.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_noise_advantage}
+\caption{Injected noise, fixed delay, 18 test projects: (a) MCC of NA-ORB
+minus that of ORB (tuned); (b) MCC of NA-ORB minus that of NA-ORB without
+damping.}
+\label{fig:na-dose}
+\end{figure}
+
+\section{External Check on the Datasets of ORB's Authors}\label{sec:na-published}
+
+As a check on other projects, the models were run without any change on the
+ten datasets of the paper that introduced ORB~\cite{cabral2019orb}, with the
+label timing of those datasets and ten seeds. These datasets have no
+independent reference labels, so the models are trained and scored with
+their SZZ labels, and the check measures agreement with SZZ rather than with
+the true defects. The settings of ORB used here were chosen by its authors
+for these datasets. Table~\ref{tab:na-authors} and Figure~\ref{fig:na-authors}
+give the results (exploratory; Holm over six comparisons).
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{NA-ORB on the ten datasets of Cabral et al. (time-averaged values,
+scored against the datasets' SZZ labels).}
+\label{tab:na-authors}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Comparison & Measure & NA-ORB & Other & Difference & Projects & $p$ (Holm) \\
+\midrule
+Against ORB & MCC & 0.322 & 0.245 & $+0.074$ & 10/10 & 0.012 \\
+ & G-mean & 0.647 & 0.599 & $+0.047$ & 9/10 & 0.016 \\
+Against ORB (tuned) & MCC & 0.322 & 0.246 & $+0.075$ & 10/10 & 0.012 \\
+ & G-mean & 0.647 & 0.601 & $+0.046$ & 9/10 & 0.016 \\
+Against NA-ORB without damping & MCC & 0.322 & 0.316 & $+0.008$ & 9/10 & 0.17 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{fig_authors}
+\caption{MCC (a) and G-mean (b) of ORB, ORB (tuned) and NA-ORB on the ten
+datasets of Cabral et al., scored against their SZZ labels.}
+\label{fig:na-authors}
+\end{figure}
+
+NA-ORB is better than ORB at its authors' own settings on every dataset in
+MCC and on nine of ten in G-mean. The data, the projects and the source of the
+labels differ from JIT-Defects4J, so this supports the generality of the gain,
+although it cannot show whether NA-ORB is closer to the true defects there.
+
+\section{Discussion and Answer to RQ4}
+
+RQ4 asked whether an online learner can be modified so that it loses less
+performance when it is trained on SZZ labels, without access to clean labels
+and without losing performance when the labels are clean.
+
+On the projects studied, the answer is yes. NA-ORB improves on the published
+ORB, both at its authors' settings and tuned to this data, for all six SZZ
+variants and in both MCC and G-mean, and it is also better on clean labels.
+It is better than ORB on the authors' own datasets as well, and it reduces the
+cost of the label noise from 0.052 to 0.037 MCC.
+
+Several limits must be stated.
+
+\begin{itemize}[leftmargin=*]
+\item \emph{Most of the gain is not specific to noise.} The log transform of
+the change metrics gives most of the improvement and helps on clean labels as
+much as on SZZ labels. Damping, the part that responds to the labels, adds a
+smaller gain (about 0.007 MCC on SZZ labels), and only against wrong defect
+labels: under injected noise it helps when the noise contains false
+positives and not when it consists mainly of missing labels.
+\item \emph{The lead shrinks as the noise grows.} Under heavy injected noise
+NA-ORB is only slightly better than ORB.
+\item \emph{The test projects were not new.} The 18 test projects had been
+used in earlier work of this thesis. The settings of NA-ORB were selected
+only on the three tuning projects, but no further projects with reference
+labels are available, so the result is weaker evidence than a test on unseen
+projects would be. The check on the authors' datasets uses other projects,
+but only SZZ labels.
+\item \emph{The model is still weak in absolute terms}, with a mean MCC of
+0.087 on SZZ labels.
+\end{itemize}
+
+The development also gives results of its own. Removing or down-weighting
+defect labels with a fixed limit lowers the recall of the defect class, and
+training confidently predicted clean commits as defects did not help this
+learner. Label quality still matters under NA-ORB: the reference labels give
+0.125, against at most 0.107 for any SZZ variant.
+
+% ============================================================================
 \chapter{Conclusion and Future Work}\label{ch:conclusion}
 % ============================================================================
 
-This chapter concludes the report. It summarises the work of the second stage
-and its conclusions, discusses the threats to the validity of the results and
-describes the work planned for the remaining stages of the thesis.
+This chapter concludes the report. It summarises the work and its
+conclusions, discusses the threats to the validity of the results and
+describes the work that remains.
 
 \section{Conclusions}
 
 The thesis deals with the effect of the label noise introduced by the SZZ
-algorithm on just-in-time software defect prediction. In the second stage,
-two studies were carried out on the JIT-Defects4J dataset, which contains
-27,319 commits from 21 Apache Java projects and provides reference labels
-derived from manually validated bug-fixing lines.
+algorithm on just-in-time software defect prediction. Four studies were
+carried out on the JIT-Defects4J dataset, which contains 27,319 commits from
+21 Apache Java projects and provides reference labels derived from manually
+validated bug-fixing lines.
 
 In the first study, the labels of six SZZ variants were generated for all
 projects and compared with the reference labels. The comparison showed that
@@ -3174,31 +4102,83 @@ that agreement between SZZ variants is not a sign of correct labels.
 
 In the second study, three prediction models were trained on the reference
 labels and on the labels of each variant and were evaluated in four settings.
-The study led to three main results. First, random $k$-fold cross-validation
-overestimates the performance compared with a chronological split. For the
-random forest model the overestimation is 0.137 MCC and occurs in all 21
-projects, while for the logistic regression model with a single feature it is
-small. Second, scoring a model against its own SZZ training labels
-overestimates the performance further, by up to 0.230 MCC. An additional
-analysis showed that the errors of B-SZZ can be predicted from the change
-metrics better than by chance, which explains why a model with high capacity
-benefits from this way of scoring. Third, when an online learner is evaluated
-on the commit stream with verification latency and is scored against the
-reference labels, training on the labels of any SZZ variant gives a lower
-performance than training on the reference labels. The loss is between 0.034
-and 0.064 MCC, compared with an MCC of 0.097 for the model trained on the
-reference labels.
+Random $k$-fold cross-validation overestimates the performance compared with a
+chronological split, by 0.137 MCC for the random forest model, and scoring a
+model against its own SZZ training labels overestimates it further, by up to
+0.230 MCC. When the online learner ORB, in the implementation published by its
+authors, is evaluated on the commit stream with verification latency and is
+scored against the reference labels, training on the labels of AG-SZZ, MA-SZZ,
+R-SZZ or RA-SZZ costs 0.054 to 0.062 MCC, compared with an MCC of 0.069 for
+the model trained on the reference labels. The loss with L-SZZ is smaller,
+and with B-SZZ there is none.
+
+In the third study, the cause was examined by changing the labels of ORB in a
+controlled way. ORB weights each defect label according to how many such
+labels it receives and how often it predicts the defect class, not according
+to whether the label is correct, so it compensates for scarce defect labels.
+For this learner, the loss of genuine defect labels is the costly error: per
+flipped label, noise consisting mainly of false negatives reduces the MCC four
+to six times as fast as noise consisting mainly of false positives. Removing
+all false positives of B-SZZ with the help of the reference labels does not
+raise the MCC and lowers the G-mean, and restoring its false negatives has no
+effect. Verification latency lowers the performance and makes the learner less
+sensitive to the quality of its labels.
+
+In the fourth study, a noise-aware version of the published ORB, NA-ORB, was
+developed. It gives the learner log-transformed change metrics and lowers the
+training weight of labels that the model supports less than usual. ORB was
+first tuned to this data with its authors' own grid search. In a test whose
+hypotheses were fixed before it was run, NA-ORB was better than the tuned ORB
+on SZZ labels in both MCC (0.087 against 0.028, 17 of 18 projects) and G-mean
+(0.479 against 0.419, 16 of 18 projects), for every SZZ variant, and it was
+also better on the reference labels. It was also better than ORB on the ten
+datasets of ORB's authors. Most of its gain comes from the log transform,
+which helps on clean labels too; the damping adds a smaller gain that acts on
+wrong defect labels. NA-ORB reduces the cost of the label noise from 0.052 to
+0.037 MCC.
 
 Taken together, the results show that the performance values obtained with
 the common experimental procedure are much higher than the values obtained
-under realistic conditions. In the present data, the first is about four
-times the second. The larger part of this difference is due to the evaluation
-procedure and a smaller part to the label noise. The label noise nevertheless
-causes a loss that is large in relation to the performance that an online
-learner can actually achieve.
+under realistic conditions, and that the larger part of this difference is
+due to the evaluation procedure. The label noise nevertheless costs most of
+the performance that the online learner can achieve for four of the six
+variants. For this learner the costly part of the noise is the loss of
+genuine defect labels rather than the wrong ones. A learner that makes better
+use of the labels and lowers the influence of doubtful ones performs better
+on noisy labels, although better labels still give a better model.
 
-The research questions RQ1 and RQ2 have thus been answered, and objectives 1
-and 2 of Chapter~\ref{ch:gaps} have been achieved.
+All four research questions have thus been answered, and the three objectives
+of Chapter~\ref{ch:gaps} have been achieved. Table~\ref{tab:answers}
+summarises the answers.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Summary of the answers to the research questions.}
+\label{tab:answers}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Answer \\
+\midrule
+RQ1 & The labels of all six variants differ strongly from the reference labels
+(precision 0.18 to 0.27, recall 0.27 to 0.64). The noise is class-conditional
+and depends on the variant, and the variants agree with each other far more
+than with the reference. \\
+RQ2 & Random cross-validation and scoring against the training labels raise the
+measured MCC by 0.137 and by up to 0.230. Under a realistic online evaluation,
+four SZZ variants cost ORB 0.054 to 0.062 MCC, against 0.069 with the
+reference labels; B-SZZ costs nothing. \\
+RQ3 & ORB weights defect labels by their number and its recent predictions, not
+by their correctness. For this learner the loss of genuine defect labels is
+the costly error; removing B-SZZ's false positives does not help. Verification
+latency reduces the sensitivity to label quality. \\
+RQ4 & Yes, on the projects studied. NA-ORB is better than the tuned published
+ORB on SZZ labels in both MCC (0.087 against 0.028) and G-mean (0.479 against
+0.419), and also on clean labels and on the authors' datasets. Most of its
+gain is not specific to noise, and it has not been tested on new projects
+with reference labels. \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{Threats to Validity}\label{sec:threats}
 
@@ -3220,31 +4200,37 @@ not provide the link between a defect-introducing commit and its fix, so the
 arrival times of the reference labels were taken from the SZZ mappings. For
 32.2\% of the reference defect-introducing commits no arrival time is
 available. The check with imputed arrival times
-(Section~\ref{sec:label-source}) shows that the incomplete coverage does not
-explain the advantage of the reference labels, but the arrival times that are
-available may themselves contain errors. All results of the prequential
-setting are affected by this.
+(Section~\ref{sec:label-source}) did not change the conclusions, but the
+arrival times that are available may themselves contain errors. All results
+of the prequential setting are affected by this.
 
-A third point is the summary of the prequential MCC. Neither the terminal
+A third point is the summary of the prequential measures. Neither the terminal
 nor the time-averaged value is an established standard for MCC. Both were
-reported, and the conclusions were checked for different fading factors.
+reported, and the conclusions were checked for different fading factors. The
+check on the datasets of Cabral et al. uses their SZZ labels for scoring,
+because no reference labels exist for them, so it measures agreement with SZZ
+and not with the true defects.
 
 \subsection{Internal validity}
 
-The models used are implementations made or configured for this work. The
-random forest model follows the design of JITLine but uses only the change
-metrics, and the ORB implementation uses logistic regression base learners.
-Other implementations might give different absolute values. The comparisons
-in this work are made between conditions that use the same implementation,
-so they are less affected by this than the absolute values.
+The batch models are implementations configured for this work. The random
+forest model follows the design of JITLine but uses only the change metrics.
+ORB is the compiled release of its authors, run unchanged through an adapter
+that delivers the labels; the adapter bypasses only the release's own waiting
+queue, so that a label is not delayed twice. Run with its authors' own
+evaluation program and settings on their datasets, the release gives G-mean
+values about 0.02 below those reported in their paper on nine of ten
+datasets, with the same ordering of the datasets; the cause could not be
+established from the published material. NA-ORB is a subclass of the
+release that gives exactly the release's predictions when its parts are
+switched off, which was checked on every stream.
 
-The hyperparameters of the models were not tuned for each label source. This
-avoids giving an advantage to one of the label sources, but it also means
-that the results hold for the chosen settings.
-
-To reduce the risk of errors in the data processing, the consistency of the
-labels used for training with the labels analysed in the first study is
-checked automatically before the experiments are run.
+The hyperparameters of the batch models were not tuned for each label source.
+The settings of ORB (tuned) and of NA-ORB were chosen on three projects that
+were not used for reporting. To reduce the risk of errors in the data
+processing, the consistency of the labels used for training with the labels
+analysed in the first study is checked automatically before the experiments
+are run.
 
 \subsection{External validity}
 
@@ -3255,80 +4241,61 @@ projects or for much larger projects. The restriction to this dataset is due
 to the need for reference labels at the level of commits, which are not
 available for other JIT-SDP datasets. The dataset excludes changes that only
 delete code, so defects introduced in this way are not covered. Only the
-fourteen change metrics were used as features. Models that use the content of
-the changes may be affected by label noise differently.
+fourteen change metrics were used as features.
+
+The mechanism identified in Chapter~\ref{ch:mechanism} concerns learners whose
+training weights depend on the class proportions and their recent
+predictions. NA-ORB was tested on projects that had been used earlier in this
+work, although its settings were selected elsewhere; its performance on new
+projects with reference labels is not known.
 
 \subsection{Conclusion validity}
 
-The statistical unit is the project, and there are 21 projects. Differences
-below about 0.04 MCC cannot be detected reliably with this number, as the
-experiment on label delay showed. Non-significant results in this report
-should therefore not be read as evidence that there is no effect.
+The statistical unit is the project, and there are 21 projects, or 18 in
+Chapter~\ref{ch:nalearner}. Differences below about 0.03 MCC cannot be
+detected reliably with this number. Non-significant results in this report
+should therefore not be read as evidence that there is no effect, except
+where a test of equivalence was made.
 
-The analysis was exploratory. The comparisons and their grouping into
-families were decided while the results were examined. To account for this,
-the correction for multiple comparisons was applied over all 74 tests, and
-the main conclusions rest on the results that remain significant after this
-correction. All means are unweighted over the projects, which differ in
-size. The check without the small projects showed that the main results do
+The analyses of Chapters~\ref{ch:results} and~\ref{ch:mechanism} were
+exploratory. The comparisons and their grouping into families were decided
+while the results were examined. To account for this, the correction for
+multiple comparisons was applied over all tests of each study, and the main
+conclusions rest on the results that remain significant after this
+correction. The tests of NA-ORB were fixed before they were run, and the
+analyses decided afterwards are reported as exploratory. All means are
+unweighted over the projects, which differ in size. The check without the
+small projects showed that the main results of Chapter~\ref{ch:results} do
 not depend on them.
 
 \section{Future Work}\label{sec:future}
 
-The second stage has shown that SZZ labels reduce the performance of an online
-learner, but it has not shown why. The third and fourth stages of the thesis
-address RQ3 and RQ4, which belong to the third objective.
+The four research questions have been answered on the projects of
+JIT-Defects4J. The following work remains.
 
-\subsection{Mechanism of the noise effect}
+\paragraph{Evaluation on new projects.} NA-ORB has been tested with reference
+labels only on projects that were used earlier in this work. It should be
+tested on further projects with reference labels at the level of commits, if
+such labels can be obtained, with the registered tests repeated without any
+change to the model.
 
-The comparison of label sources cannot identify the cause of the loss,
-because two label sources differ in the number of false positives, in the
-number of false negatives and in the arrival times of the labels at the same
-time. Experiments are therefore planned in which only one property of the
-labels is changed at a time.
+\paragraph{Separating the noise-specific gain.} Most of NA-ORB's gain comes
+from the log transform. Other ways of acting on doubtful labels could be
+studied on top of it, in particular ways of supplying the learner with
+defect labels that SZZ misses, since missing labels are the costly error for
+this learner.
 
-Two kinds of experiments are planned. In the first, label noise will be
-injected into the reference labels in a controlled way. The noise rates will
-be chosen according to the pairs $(\rhoz,\rhoo)$ measured in this report, so
-that noise with mainly false positives, as in B-SZZ, and noise with mainly
-false negatives, as in L-SZZ, can be compared at different levels. In the
-second, the B-SZZ labels will be corrected with the help of the reference
-labels, once by removing only the false positives and once by restoring only
-the false negatives. The change in performance will show which type of error
-is responsible for the loss.
+\paragraph{The gap to the published results.} The release of ORB gives values
+slightly below those in its paper. The cause could be clarified with the
+authors.
 
-The results of the second stage indicate three precautions for these
-experiments. Since B-SZZ produces about eight false positives for every false
-negative, a comparison in which the same number of labels of each type is
-corrected should be included, so that the effect of the type of error is not
-confused with the effect of its amount. Since restored defect labels have no
-arrival time, a condition in which they are delivered without delay is
-needed. And to judge the role of verification latency, a condition in which
-all labels are delivered immediately should be included. In addition, the
-resampling rate of ORB will be recorded during the experiments, to examine
-whether the oversampling of wrongly labelled positive examples
-(Section~\ref{sec:models}) contributes to the loss.
+\paragraph{Further directions.} The analysis could be repeated with
+effort-aware performance measures, which take the cost of inspecting a commit
+into account, and with other online learners. The label quality analysis could
+be extended to other projects if suitable reference labels become available.
 
-\subsection{Reducing the effect of the noise}
-
-Depending on the outcome of these experiments, a modification of the online
-learner will be designed that makes it less sensitive to the type of error
-that is found to be harmful. The modification must work without access to
-clean labels, since these are not available in practice. Two requirements
-will be set for it. It should improve the performance when the learner is
-trained on SZZ labels, and it should not reduce the performance when the
-labels are clean, because a user does not know in advance how noisy the
-labels are. The hypotheses, the comparisons and the criteria for accepting
-the method will be fixed before the experiments are run, so that the
-evaluation of the method is confirmatory and not exploratory.
-
-\subsection{Further directions}
-
-Some further extensions are possible if time permits. The analysis could be
-repeated with effort-aware performance measures, which take the cost of
-inspecting a commit into account. Other online learners could be included.
-The label quality analysis could be extended to other projects if suitable
-reference labels become available.
+The remaining stages of the thesis will be used for this work and for writing
+the thesis.
 
 % ------------------------------------------------------------- references
 {\small\singlespacing
@@ -3603,6 +4570,22 @@ Annals of Statistics}, vol.~7, no.~1, pp.~1--26, 1979.
 \bibitem{holm1979}
 S.~Holm, ``A simple sequentially rejective multiple test procedure,''
 \emph{Scandinavian Journal of Statistics}, vol.~6, no.~2, pp.~65--70, 1979.
+
+\bibitem{schuirmann1987tost}
+D.~J. Schuirmann, ``A comparison of the two one-sided tests procedure and the
+power approach for assessing the equivalence of average bioavailability,''
+\emph{Journal of Pharmacokinetics and Biopharmaceutics}, vol.~15, no.~6,
+pp.~657--680, 1987.
+
+\bibitem{bifet2010moa}
+A.~Bifet, G.~Holmes, R.~Kirkby, and B.~Pfahringer, ``MOA: Massive online
+analysis,'' \emph{Journal of Machine Learning Research}, vol.~11,
+pp.~1601--1604, 2010.
+
+\bibitem{domingos2000hoeffding}
+P.~Domingos and G.~Hulten, ``Mining high-speed data streams,'' in
+\emph{Proceedings of the 6th ACM SIGKDD International Conference on Knowledge
+Discovery and Data Mining (KDD)}, 2000, pp.~71--80.
 
 \end{thebibliography}
 }

@@ -44,6 +44,7 @@ const REFS = {
   pornprasit: ["Chanathip Pornprasit and Chakkrit Tantithamthavorn.", "JITLine: A Simpler, Better, Faster, Finer-grained Just-In-Time Defect Prediction", "Proceedings of the 18th International Conference on Mining Software Repositories (MSR). 2021, pp. 369-379."],
   rosa: ["Giovanni Rosa et al.", "Evaluating SZZ Implementations Through a Developer-Informed Oracle", "Proceedings of the 43rd International Conference on Software Engineering (ICSE). 2021."],
   sliwerski: ["Jacek Śliwerski, Thomas Zimmermann, and Andreas Zeller.", "When Do Changes Induce Fixes?", "Proceedings of the International Workshop on Mining Software Repositories (MSR). 2005, pp. 1-5."],
+  wang: ["Shuo Wang, Leandro L. Minku, and Xin Yao.", "Resampling-Based Ensemble Methods for Online Class Imbalance Learning", "IEEE Transactions on Knowledge and Data Engineering 27.5 (2015), pp. 1356-1368."],
   zeng: ["Zhengran Zeng et al.", "Deep Just-in-Time Defect Prediction: How Far Are We?", "Proceedings of the 30th ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA). 2021."],
 };
 
@@ -239,16 +240,16 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     line("Under the supervision of Dr. Santosh Singh Rathore", 3.2, 14);
     line("Department of Computer Science and Engineering", 3.72, 12, 0.28);
     line("Atal Bihari Vajpayee Indian Institute of Information Technology and Management, Gwalior", 3.98, 12, 0.28);
-    line("October 2026", 4.58, 12, 0.28);
+    line(full ? "December 2026" : "October 2026", 4.58, 12, 0.28);
   }
 
   // ================================================================ contents
   {
     const items = full
-      ? ["Overview", "Motivation", "Related Works", "Research Gaps", "Objectives and Research Questions", "Dataset", "Methodology", "Results", "Conclusion and Future Work", "Timeline", "References"]
+      ? ["Overview", "Motivation", "Related Works", "Research Gaps", "Objectives and Research Questions", "Dataset", "Methodology", "Results: Label Quality and Impact (RQ1, RQ2)", "Mechanism of the Noise Effect (RQ3)", "Noise-Aware Online Learner (RQ4)", "Conclusion and Future Work", "Timeline", "References"]
       : ["Overview", "Motivation", "Related Works", "Research Gaps", "Objectives and Research Questions", "Dataset", "Proposed Methodology", "References"];
     const s = newSlide("CONTENT", "Contents");
-    s.addText(bulletRuns(items, { numbered: true, gap: full ? 4 : 6 }), { placeholder: "body", fontSize: full ? 16 : 17 });
+    s.addText(bulletRuns(items, { numbered: true, gap: full ? 2 : 6 }), { placeholder: "body", fontSize: full ? 14.5 : 17 });
   }
 
   // ================================================================ overview
@@ -308,18 +309,17 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     "Effect of SZZ noise on online learners not understood, and no remedy for this setting",
   ]);
 
-  const tag = (text) => (full ? " " + text : "");
   bulletSlide("Objectives", [
     [{ text: "Objective 1: ", bold: true }, { text: "To quantify the label noise introduced by SZZ and its variants, by comparing their labels with independent reference labels over complete project histories." }],
     [{ text: "Objective 2: ", bold: true }, { text: "To measure the effect of this noise on JIT-SDP models under a realistic evaluation that respects the order of the commits and the delay of the labels, and to separate it from the effect of the evaluation procedure." }],
-    [{ text: "Objective 3: ", bold: true }, { text: "To identify how the noise affects an online learner, and to develop a noise-aware online learning approach that reduces its effect." + tag("(planned for MTP III and MTP IV)") }],
+    [{ text: "Objective 3: ", bold: true }, { text: "To identify how the noise affects an online learner, and to develop a noise-aware online learning approach that reduces its effect." }],
   ], { fontSize: 16.5 });
 
   bulletSlide("Research Questions", [
     [{ text: "RQ1: ", bold: true }, { text: "How much do the labels of SZZ variants disagree with one another and with independent reference labels, and what type of error does each variant make?" }],
     [{ text: "RQ2: ", bold: true }, { text: "How does the choice of the label source affect the measured performance of JIT-SDP models under different evaluation settings?" }],
-    [{ text: "RQ3: ", bold: true }, { text: "Through which mechanism does label noise reduce the performance of an online learner, and which type of error is responsible?" + tag("(planned for MTP III)") }],
-    [{ text: "RQ4: ", bold: true }, { text: "Can an online learner be made less sensitive to SZZ label noise without access to clean labels?" + tag("(planned for MTP IV)") }],
+    [{ text: "RQ3: ", bold: true }, { text: "Through which mechanism does label noise reduce the performance of an online learner, and which type of error is responsible?" }],
+    [{ text: "RQ4: ", bold: true }, { text: "Can an online learner be made less sensitive to SZZ label noise without access to clean labels?" }],
   ], { fontSize: 16 });
 
   // ================================================================ dataset
@@ -365,12 +365,12 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     // ============================================================== methodology (MTP II deck)
     {
       const s = newSlide("TITLE_ONLY", "Methodology");
-      figure(s, "approach", 0.9, 1.05, 8.2, 2.545, "Overview of the work. Solid boxes: MTP II (completed). Dashed boxes: MTP III and MTP IV (planned)", 8.6);
+      figure(s, "approach", 0.9, 1.05, 8.2, 2.545, "Overview of the work and the research question answered by each study", 8.6);
     }
     bulletSlide("Methodology", [
       [{ text: "SZZ labels: ", bold: true }, { text: "six variants (B-, AG-, MA-, L-, R- and RA-SZZ) run with PySZZ on the same 5,453 bug-fixing commits" }],
       [{ text: "Label quality: ", bold: true }, { text: "precision, recall, false-alarm rate ρ₀, miss rate ρ₁ and Cohen's κ against the reference labels" }],
-      [{ text: "Models: ", bold: true }, { text: `LApredict (logistic regression on lines added) ${c("zeng")}, a JITLine-based random forest with SMOTE ${c("pornprasit")}, and ORB (online ensemble) ${c("cabral")}` }],
+      [{ text: "Models: ", bold: true }, { text: `LApredict (logistic regression on lines added) ${c("zeng")}, a JITLine-based random forest with SMOTE ${c("pornprasit")}, and ORB in its authors' published implementation ${c("cabral")}` }],
       [{ text: "Scoring: ", bold: true }, { text: "against the held-out reference labels, and against the training labels (self-scoring) for comparison" }],
       [{ text: "Statistics: ", bold: true }, { text: "paired by project (n = 21), Wilcoxon signed-rank test, Hodges-Lehmann estimate with bootstrap confidence interval, Holm correction over all 74 tests" }],
       [{ text: "Scale: ", bold: true }, { text: "3 models, 7 label sources, 4 evaluation settings, 10 seeds, 16,380 runs" }],
@@ -385,7 +385,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     {
       const s = newSlide("TITLE_ONLY", "Results: Quality of SZZ Labels (RQ1)");
       ruledTable(s, ["Variant", "Flagged", "Precision", "Recall", "ρ₀", "ρ₁", "κ"], [
-        ["B-SZZ", "8,060", "0.186", "0.641", "0.263", "0.359", "0.179"],
+        ["B-SZZ", "8,060", "0.185", "0.641", "0.263", "0.359", "0.179"],
         ["AG-SZZ", "5,876", "0.186", "0.467", "0.192", "0.533", "0.163"],
         ["MA-SZZ", "6,154", "0.183", "0.482", "0.201", "0.518", "0.161"],
         ["L-SZZ", "2,287", "0.272", "0.267", "0.067", "0.733", "0.202"],
@@ -431,18 +431,18 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     {
       const s = newSlide("TITLE_ONLY", "Results: Effect of the Label Source, Online Setting (RQ2)");
       ruledTable(s, ["Training labels", "MCC", "Loss", "95% CI", "Projects", "p (corrected)"], [
-        ["Reference", "0.097", "-", "-", "-", "-"],
-        ["B-SZZ", "0.058", "0.041", "[0.022, 0.052]", "18/21", "0.006"],
-        ["AG-SZZ", "0.036", "0.060", "[0.029, 0.085]", "17/21", "0.024"],
-        ["MA-SZZ", "0.035", "0.064", "[0.039, 0.085]", "18/21", "0.004"],
-        ["L-SZZ", "0.058", "0.034", "[0.014, 0.055]", "16/21", "0.124"],
-        ["R-SZZ", "0.032", "0.060", "[0.042, 0.082]", "19/21", "< 0.001"],
-        ["RA-SZZ", "0.039", "0.058", "[0.036, 0.081]", "18/21", "0.006"],
+        ["Reference", "0.069", "-", "-", "-", "-"],
+        ["B-SZZ", "0.066", "-0.003", "[-0.017, 0.019]", "8/21", "1.000"],
+        ["AG-SZZ", "0.000", "0.062", "[0.031, 0.088]", "17/21", "0.015"],
+        ["MA-SZZ", "0.007", "0.054", "[0.028, 0.080]", "18/21", "0.021"],
+        ["L-SZZ", "0.030", "0.026", "[0.007, 0.056]", "15/21", "0.524"],
+        ["R-SZZ", "-0.005", "0.059", "[0.037, 0.091]", "18/21", "0.001"],
+        ["RA-SZZ", "0.003", "0.059", "[0.030, 0.093]", "17/21", "0.025"],
       ], [1.35, 0.7, 0.7, 1.35, 0.8, 1.15], 0.3, 1.55, 11, ["left", "center", "center", "center", "center", "center"]);
       bulletBox(s, [
-        "ORB evaluated on the commit stream with verification latency, scored against the reference labels",
-        "The model trained on reference labels is better than all six SZZ-trained models",
-        "Loss of 0.034 to 0.064 MCC, significant for five of six variants after correction over all tests",
+        `ORB as published by its authors ${c("cabral")}, on the commit stream with verification latency, scored against the reference labels`,
+        "Four variants lose 0.054 to 0.062 MCC, significant after correction over all tests",
+        "B-SZZ, the variant with the most false positives, loses nothing",
       ], { x: 6.5, y: 0.9, w: 3.25, h: 4.1 }, 14);
     }
     {
@@ -452,27 +452,129 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
         "Common practice (JITLine, B-SZZ labels, k-fold, self-scored): 0.413",
         "Same predictions scored against reference labels: 0.175",
         "Reference labels with chronological split: 0.102",
-        "Online learner with verification latency: 0.097",
+        "Online learner (ORB) with verification latency: 0.069",
         "The evaluation procedure accounts for more of the difference than the label noise",
       ], { x: 5.8, y: 0.9, w: 3.95, h: 4.1 }, 14.5);
+    }
+
+    // ============================================================== mechanism (RQ3)
+    startSection("Mechanism of the noise effect");
+    bulletSlide("RQ3: Design of the Experiments", [
+      [{ text: "Repair: ", bold: true }, { text: "the B-SZZ labels are corrected with the reference labels, one type of error at a time: all 6,565 false positives removed, or all 837 false negatives restored" }],
+      [{ text: "Noise injection: ", bold: true }, { text: "5% to 30% of the reference labels flipped, with the error mix of B-SZZ, RA-SZZ or L-SZZ, or symmetric; without delay, with a fixed 90-day delay, and with realistic delay" }],
+      [{ text: "Recorded: ", bold: true }, { text: "the training weight that ORB gives to each defect label, through a subclass that leaves its predictions unchanged" }],
+      [{ text: "Statistics: ", bold: true }, { text: "21 projects, 10 seeds, Wilcoxon test with Holm correction; test of equivalence (TOST) with a margin of ±0.02 MCC" }],
+    ], { fontSize: 15, gap: 5 });
+    {
+      const s = newSlide("TITLE_ONLY", "RQ3: Repairing the B-SZZ Labels");
+      figure(s, "repair", 0.6, 0.9, 8.8, 2.949, "MCC and G-mean of ORB after repairing the B-SZZ labels (21 projects)");
+      bulletBox(s, [
+        "Removing all 6,565 false positives does not raise MCC (estimate -0.001, better in 8 of 21) and lowers G-mean (0.473 to 0.406)",
+        "Restoring the 837 missed defects has no effect (equivalent to zero within ±0.02 MCC, TOST p = 0.0002)",
+      ], { x: 0.45, y: 4.3, w: 9.1, h: 0.95 }, 13.5);
+    }
+    {
+      const s = newSlide("TITLE_ONLY", "RQ3: Injected Noise and the Training Weight");
+      figure(s, "weight", 0.3, 0.95, 4.9, 1.576, "Training weight of defect labels against their number");
+      bulletBox(s, [
+        "MCC lost per 10% of flipped labels (90-day delay): FN-heavy 0.050, FP-heavy 0.009, symmetric 0.006",
+        `The weight of a defect label falls as more arrive (ρ = -1.00), as in OOB ${c("wang")}: scarcity is compensated, correctness is not seen`,
+        "Verification delay flattens the response to label quality",
+      ], { x: 5.4, y: 0.85, w: 4.35, h: 4.3 }, 13.5);
+    }
+    bulletSlide("RQ3: Answer", [
+      "ORB weights defect labels by how many arrive and how often it predicts defects, not by whether they are correct.",
+      "For the published ORB the loss of genuine defect labels is the costly error; wrong defect labels cost little and keep the defect recall up.",
+      "The real variants differ in several properties at once, so no single property explains all of their losses.",
+      [{ text: "Requirements for RQ4: ", bold: true }, { text: "do not remove defect labels, make better use of the labels the learner receives, and do not lose performance on clean labels." }],
+    ], { fontSize: 15.5 });
+
+    // ============================================================== noise-aware learner (RQ4)
+    startSection("Noise-aware online learner");
+    bulletSlide("RQ4: Baseline and Protocol", [
+      [{ text: "Baseline: ", bold: true }, { text: "the published ORB, at its authors' settings and tuned to this data with their own grid search (729 + 12 settings): window 50, threshold 0.3, 40 trees" }],
+      [{ text: "NA-ORB: ", bold: true }, { text: "a subclass of the published learner; with its parts switched off it gives exactly ORB's predictions" }],
+      [{ text: "Development: ", bold: true }, { text: "parts selected in three rounds on 3 tuning projects by a rule fixed in advance" }],
+      [{ text: "Registered test: ", bold: true }, { text: "18 other projects; NA-ORB must beat the tuned ORB on SZZ labels in both MCC and G-mean, and not lose on clean labels" }],
+    ], { fontSize: 15, gap: 5 });
+    bulletSlide("RQ4: The Proposed Model, NA-ORB", [
+      [{ text: "Log-transformed metrics: ", bold: true }, { text: "the learner receives sign(x) log(1 + |x|) of the 13 numeric change metrics instead of the raw values" }],
+      [{ text: "Confidence of a label: ", bold: true }, { text: "c = probability that the model gives to this label ÷ its mean over the last 200 labels of the same class, limited to [0.05, 1]" }],
+      [{ text: "Damping: ", bold: true }, { text: "each training weight k of ORB becomes 1 + (k − 1) × c; no label is removed" }],
+      [{ text: "Tried and not kept: ", bold: true }, { text: "a limit on the weight and training confidently predicted clean commits as defects (both lowered G-mean)" }],
+    ], { fontSize: 15, gap: 5 });
+    {
+      const s = newSlide("TITLE_ONLY", "RQ4: Registered Results of NA-ORB");
+      ruledTable(s, ["Test", "NA-ORB", "Other", "Difference", "Projects", "p (Holm)"], [
+        ["Six SZZ variants, MCC (primary)", "0.087", "0.028", "+0.057", "17/18", "< 0.001"],
+        ["Six SZZ variants, G-mean (primary)", "0.479", "0.419", "+0.059", "16/18", "< 0.001"],
+        ["Each SZZ variant, MCC", "0.069-0.107", "0.005-0.066", "+0.043 to +0.073", "16-17/18", "≤ 0.002"],
+        ["Each SZZ variant, G-mean", "0.452-0.520", "0.389-0.475", "+0.042 to +0.078", "13-16/18", "≤ 0.003"],
+        ["SZZ, vs ORB at authors' settings, MCC", "0.087", "0.016", "+0.070", "17/18", "< 0.001"],
+        ["Reference labels, MCC", "0.125", "0.080", "+0.043", "15/18", "< 0.001"],
+        ["Reference labels, G-mean", "0.458", "0.411", "+0.045", "15/18", "0.002"],
+      ], [2.75, 0.95, 0.95, 1.2, 0.8, 0.8], 0.3, 0.9, 10.5, ["left", "center", "center", "center", "center", "center"]);
+      bulletBox(s, [
+        "Against the tuned published ORB unless stated",
+        "Both primary tests pass: the thesis requirement is met",
+        "All 16 secondary tests pass",
+      ], { x: 0.45, y: 3.85, w: 9.1, h: 1.3 }, 13.5);
+    }
+    {
+      const s = newSlide("TITLE_ONLY", "RQ4: Results by Label Source");
+      figure(s, "models", 1.55, 0.86, 6.9, 1.956, "MCC and G-mean of ORB, tuned ORB, NA-ORB without damping and NA-ORB (18 test projects)");
+      bulletBox(s, [
+        "NA-ORB is the best model for every label source, including the reference labels",
+      ], { x: 0.45, y: 4.85, w: 9.1, h: 0.4 }, 13);
+    }
+    {
+      const s = newSlide("TITLE_ONLY", "RQ4: Where the Gain Comes From (Exploratory)");
+      figure(s, "noise_advantage", 0.6, 0.9, 8.8, 2.943, "Injected noise: NA-ORB minus tuned ORB (left) and minus NA-ORB without damping (right)");
+      bulletBox(s, [
+        "Log transform: +0.046 MCC on SZZ labels (18/18), and as much on clean labels",
+        "Damping: +0.007 MCC on SZZ labels (13/18, p = 0.009), +0.003 on clean labels; helps against wrong labels, not missing ones",
+      ], { x: 0.45, y: 4.3, w: 9.1, h: 0.95 }, 13);
+    }
+    {
+      const s = newSlide("TITLE_ONLY", "RQ4: The Datasets of ORB's Authors");
+      figure(s, "authors", 0.6, 0.9, 8.8, 2.931, "ORB, tuned ORB and NA-ORB on the ten datasets of Cabral et al., scored with their SZZ labels");
+      bulletBox(s, [
+        "NA-ORB beats ORB at the authors' own settings: MCC 0.322 vs 0.245 (10 of 10 projects), G-mean 0.647 vs 0.599 (9 of 10)",
+        "No reference labels exist there, so this measures agreement with SZZ",
+      ], { x: 0.45, y: 4.3, w: 9.1, h: 0.95 }, 13);
+    }
+    {
+      const s = newSlide("TITLE_ONLY", "RQ4: What the Model Does, and Its Limits");
+      ruledTable(s, ["Model", "Commits flagged", "Precision", "Recall", "Recall of clean"], [
+        ["ORB (tuned)", "33.7%", "0.097", "0.381", "0.667"],
+        ["NA-ORB", "31.7%", "0.129", "0.475", "0.698"],
+      ], [1.3, 1.4, 1.0, 0.9, 1.4], 0.45, 0.95, 11.5, ["left", "center", "center", "center", "center"]);
+      bulletBox(s, [
+        "NA-ORB flags fewer commits and finds more defects; the cost of the noise falls from 0.052 to 0.037 MCC",
+        "Most of the gain is general (log transform); the noise-related part (damping) is small",
+        "Its lead shrinks under heavy injected noise",
+        "The 18 test projects had been used in earlier work; new projects with reference labels are not yet tested",
+        "Still a weak predictor in absolute terms (MCC 0.087 on SZZ labels)",
+      ], { x: 0.45, y: 1.95, w: 9.1, h: 3.2 }, 14);
     }
 
     // ============================================================== conclusion
     startSection("Conclusion and future work");
     bulletSlide("Conclusion", [
-      "The labels of all six SZZ variants differ strongly from the reference labels (precision 0.18 to 0.27). The noise is class-conditional and depends on the variant.",
-      "SZZ variants agree with each other much more than with the reference, so their agreement does not indicate correct labels.",
-      "Random k-fold cross-validation and scoring against the training labels overestimate the performance (+0.137 and up to +0.230 MCC), more so for the complex model.",
-      "In the online setting with verification latency, training on SZZ labels loses 0.034 to 0.064 MCC compared with the reference labels (0.097).",
-      "RQ1 and RQ2 are answered in MTP II. The cause of the loss and a remedy are the subject of MTP III and MTP IV.",
-    ], { fontSize: 15.5 });
+      [{ text: "RQ1: ", bold: true }, { text: "the labels of all six SZZ variants differ strongly from the reference labels (precision 0.18 to 0.27); the noise is class-conditional and depends on the variant." }],
+      [{ text: "RQ2: ", bold: true }, { text: "random k-fold and self-scoring overestimate the MCC (+0.137, up to +0.230); in a realistic online setting four SZZ variants cost ORB 0.054 to 0.062 MCC, B-SZZ nothing." }],
+      [{ text: "RQ3: ", bold: true }, { text: "ORB weights defect labels by their number, not their correctness; for the published ORB the loss of genuine defect labels is the costly error." }],
+      [{ text: "RQ4: ", bold: true }, { text: "NA-ORB beats the tuned published ORB on SZZ labels in MCC (0.087 vs 0.028) and G-mean (0.479 vs 0.419), and also on clean labels and the authors' datasets." }],
+      "Most of NA-ORB's gain is not specific to noise, and it has not yet been tested on new projects.",
+    ], { fontSize: 14.5, gap: 5 });
 
     bulletSlide("Future Work", [
-      [{ text: "MTP III: ", bold: true }, { text: "identify the cause of the loss (RQ3) by injecting noise into the reference labels at the measured rates, and by repairing the B-SZZ labels one error type at a time" }],
-      [{ text: "Controls in MTP III: ", bold: true }, { text: "equal number of corrected labels of each type, immediate delivery of repaired labels, and a condition without label delay; the resampling rate of ORB will be recorded" }],
-      [{ text: "MTP IV: ", bold: true }, { text: "design a noise-aware online learner (RQ4) that improves the performance on SZZ labels without reducing it on clean labels, with the evaluation plan fixed before the experiments" }],
-      [{ text: "Further evaluation: ", bold: true }, { text: "effort-aware measures and other online learners, if time permits" }],
-    ], { fontSize: 16 });
+      [{ text: "New projects: ", bold: true }, { text: "repeat the registered tests of NA-ORB on projects not used so far, if reference labels can be obtained for them" }],
+      [{ text: "Noise-specific gain: ", bold: true }, { text: "study ways of supplying the learner with defect labels that SZZ misses, the costly error for this learner" }],
+      [{ text: "Published results: ", bold: true }, { text: "clarify with the authors why the release gives slightly lower values than their paper" }],
+      [{ text: "Further directions: ", bold: true }, { text: "effort-aware measures and other online learners" }],
+      [{ text: "Thesis: ", bold: true }, { text: "write the thesis" }],
+    ], { fontSize: 15.5 });
   }
 
   // ================================================================ timeline (MTP II deck only)
@@ -480,9 +582,9 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     const s = newSlide("TITLE_ONLY", "Timeline");
     const boxes = [
       { head: "MTP I", lines: "Literature Survey,\nDataset and\nMethodology", cx: 1.6, top: true },
-      { head: "MTP II", lines: "Label Quality and\nImpact Analysis\n(RQ1, RQ2)", cx: 3.87, top: false },
-      { head: "MTP III", lines: "Mechanism of the\nNoise Effect\n(RQ3)", cx: 6.13, top: true },
-      { head: "MTP IV", lines: "Noise-Aware\nOnline Learner\n(RQ4)", cx: 8.4, top: false },
+      { head: "MTP II", lines: "Label Quality, Impact,\nMechanism, NA-ORB\n(RQ1 to RQ4)", cx: 3.87, top: false },
+      { head: "MTP III", lines: "Validation on New\nProjects and Original\nEvaluation", cx: 6.13, top: true },
+      { head: "MTP IV", lines: "Thesis Writing", cx: 8.4, top: false },
     ];
     const arrowY = 2.62, arrowH = 0.34, bw = 2.0, bh = 1.0;
     s.addShape(pres.shapes.RIGHT_ARROW, { x: 0.5, y: arrowY, w: 9.0, h: arrowH, fill: { color: C.background1 }, line: { color: C.text1, width: 1 }, objectName: "Timeline arrow" });
@@ -544,8 +646,8 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
   });
   await buildDeck({
     stage: 2,
-    total: 25,
-    refKeys: ["cabral", "dacosta", "falessi", "fan", "herbold", "kamei", "mcintosh", "ni", "pornprasit", "rosa", "sliwerski", "zeng"],
+    total: 36,
+    refKeys: ["cabral", "dacosta", "falessi", "fan", "herbold", "kamei", "mcintosh", "ni", "pornprasit", "rosa", "sliwerski", "wang", "zeng"],
     out: path.join(ROOT, "MTP 2", "presentation", "mtp2_presentation.pptx"),
   });
 })();

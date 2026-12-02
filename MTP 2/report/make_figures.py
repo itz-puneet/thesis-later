@@ -17,6 +17,8 @@ import pandas as pd
 from sklearn.metrics import cohen_kappa_score
 
 ROOT = Path(__file__).resolve().parents[2]
+# Phase 2 results with the published ORB (experiments/published_orb/phase2_tables.py)
+P2 = ROOT / "results/published_orb_phase2"
 OUT = Path(__file__).resolve().parent / "figures"
 OUT.mkdir(exist_ok=True)
 
@@ -42,8 +44,8 @@ def save(fig, name):
 
 def load():
     commits = pd.read_csv(ROOT / "data/processed/phase2_commits.csv")
-    results = pd.read_csv(ROOT / "results/phase2/phase2_results.csv")
-    tests = pd.read_csv(ROOT / "results/phase2/statistical_tests.csv")
+    results = pd.read_csv(P2 / "phase2_results.csv")
+    tests = pd.read_csv(P2 / "statistical_tests.csv")
     bias = json.load(open(ROOT / "phase1_bias.json"))
     return commits, results, tests, bias
 
@@ -184,7 +186,8 @@ def fig_ladder(r):
     ax.set_xticks(x)
     ax.set_xticklabels([b[0] for b in bars], fontsize=8)
     ax.set_ylabel("MCC")
-    ax.set_ylim(0, 0.46)
+    ax.set_ylim(-0.02, 0.46)
+    ax.axhline(0, color="k", lw=0.7)
     ax.grid(axis="x", visible=False)
     save(fig, "fig_ladder")
 
@@ -253,7 +256,7 @@ def fig_label_source(r, t):
     ax[1].set_yticklabels([NAME[k] for k in vs])
     ax[1].set_xlabel("Reference minus variant (MCC)")
     ax[1].set_title("(b) Estimated difference, 95% CI")
-    ax[1].set_xlim(-0.01, 0.1)
+    ax[1].set_xlim(-0.03, 0.11)
     fig.tight_layout()
     save(fig, "fig_label_source")
 
@@ -286,7 +289,7 @@ def fig_estimators(r):
 
 
 def fig_factorial():
-    f = pd.read_csv(ROOT / "results/phase2/latency_factorial.csv")
+    f = pd.read_csv(P2 / "latency_factorial.csv")
     m = f.groupby("project").mean(numeric_only=True)
     cells = {"frozen": ["A_frozen_immediate_mcc", "D_frozen_delayed_mcc"],
              "adaptive": ["B_adaptive_immediate_mcc", "C_adaptive_delayed_mcc"]}
@@ -317,7 +320,7 @@ def fig_anomaly(r):
 
 
 def fig_sensitivity():
-    s = pd.read_csv(ROOT / "results/phase2/prequential_sensitivity_tests.csv")
+    s = pd.read_csv(P2 / "prequential_sensitivity_tests.csv")
     s["variant"] = s.comparison.str.replace("oracle_vs_", "")
     fad = sorted(s.fading.unique())
     fig, ax = plt.subplots(figsize=(5.6, 3.0))
@@ -330,7 +333,7 @@ def fig_sensitivity():
     ax.set_xticklabels([f"{x:g}" for x in fad])
     ax.set_xlabel("Fading factor")
     ax.set_ylabel("Reference minus variant (MCC)")
-    ax.set_ylim(-0.005, 0.085)
+    ax.set_ylim(-0.02, 0.09)
     ax.legend(frameon=False, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.0))
     save(fig, "fig_sensitivity")
 

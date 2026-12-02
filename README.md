@@ -4,14 +4,14 @@ This repository contains the experimental pipeline and empirical artifacts for t
 
 ## How the work is organised
 
-The thesis work runs in four stages. Each stage has a report and slides under `MTP n/`. The code and the full thesis use phase numbers.
+The thesis work runs in four stages. Each stage has a report and slides under `MTP n/`. The `MTP 2/` report and slides present the results of all four research questions; their figures for RQ3 and RQ4 come from `MTP 2/report/make_figures_rq3_rq4.py`. The online learner in every experiment is ORB as published by Cabral et al. (archived release, run unchanged); see `docs/published_orb_vs_reimplementation.md` and `docs/published_orb_results.md`. The code and the full thesis use phase numbers.
 
 | Stage | Folder | Question | Phases | Thesis chapter | Experiments | Results |
 |---|---|---|---|---|---|---|
 | First | `MTP 1/` | Survey, objectives, dataset, proposed methodology | | 1 to 3 | | |
-| Second | `MTP 2/` | RQ1: label quality. RQ2: impact on models | 1, 2 | 4, 5 | `evaluate_confusion_matrix.py`, `run_phase1_oracle.py`, `run_phase2_impact.py` | `results/phase1/`, `phase1_raw/`, `phase2/` |
-| Third | `MTP 3/` | RQ3: mechanism of the noise effect | 3 | 6 | `run_phase3_noise.py`, `run_phase3_addendum.py` | `results/phase3/` |
-| Fourth | `MTP 4/` | RQ4: noise-aware online learner | 4, 5, 6 | 7 | `run_phase4_tuning.py`, `run_phase4_na_orb.py`, `run_phase5_damping.py`, `run_phase6_improved_orb.py`, `phase6_diagnostics.py` | `results/phase4/`, `phase5/`, `phase6/` |
+| Second | `MTP 2/` | RQ1: label quality. RQ2: impact on models | 1, 2 | 4, 5 | `evaluate_confusion_matrix.py`, `run_phase1_oracle.py`, `run_phase2_impact.py`; online learner: `published_orb/evaluate.py --experiment rq2`, `phase2_tables.py` | `results/phase1/`, `phase1_raw/`, `phase2/` (batch models), `published_orb_rq2/`, `published_orb_phase2/` |
+| Third | `MTP 3/` | RQ3: mechanism of the noise effect | 3 | 6 | `published_orb/evaluate.py --experiment repair` and `dose` | `results/published_orb_repair/`, `published_orb_dose/` |
+| Fourth | `MTP 4/` | RQ4: noise-aware online learner (NA-ORB) | 4 to 6 | 7 | `published_orb/tune.py`, `published_orb/evaluate.py --experiment dev`, `test`, `authors`; `published_orb/NAORB.java` | `results/published_orb_tuning/`, `published_orb_dev/`, `published_orb_test/`, `published_orb_authors/` |
 
 | To find | Look in |
 |---|---|
