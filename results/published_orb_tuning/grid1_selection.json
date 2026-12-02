@@ -1,0 +1,29 @@
+{
+ "stage": "grid1",
+ "selected": "50;0.3;10;12;1.5;3|20|0.99",
+ "n_settings": 729,
+ "selected_mcc_avg": 0.04214591505024461,
+ "selected_gmean_avg": 0.398359747323191,
+ "default": "100;0.4;10;12;1.5;3|20|0.99",
+ "default_mcc_avg": 0.020876456106246614,
+ "default_gmean_avg": 0.38456618297469825,
+ "default_mean_rank": 345.5,
+ "tuning_projects": [
+  "commons-scxml",
+  "opennlp",
+  "commons-math"
+ ],
+ "seeds": [
+  7,
+  13,
+  21
+ ],
+ "sources": [
+  "BSZZ",
+  "AGSZZ",
+  "MASZZ",
+  "LSZZ",
+  "RSZZ",
+  "RASZZ"
+ ]
+}
