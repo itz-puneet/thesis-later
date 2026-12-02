@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       experiment:
-        description: 'dev: NAORB candidates on the tuning projects; test: registered test on 18 projects; repair: repair conditions on 21 projects'
+        description: 'dev: NAORB candidates on the tuning projects; test: registered test on 18 projects; repair: repair conditions on 21 projects; authors: the paper datasets'
         required: true
         default: dev
         type: choice
-        options: [dev, test, repair]
+        options: [dev, test, repair, authors]
 
 permissions:
   contents: read

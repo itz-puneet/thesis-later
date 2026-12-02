@@ -10,7 +10,11 @@ Experiments (projects x label conditions x seeds x models):
           alongside as an exploratory ablation and is not in the registered
           tests.
   repair  The Phase 3 repair conditions on all 21 projects, 10 seeds,
-          ORB_default and ORB_tuned.
+          ORB_default, ORB_tuned, NAORB and NAORB_log_only (exploratory).
+  authors The ten datasets of Cabral et al.'s paper with the release's SZZ
+          labels for training and scoring (no reference labels exist), the
+          release's own label timing, 10 seeds, the same four models
+          (exploratory, external).
 
 Named settings live in models.json next to this file. Every job first checks
 that the batch driver gives the bridge's predictions for ORB_default, and that
@@ -28,6 +32,7 @@ from codebase.noise.injection import impute_fix_ts
 from experiments.published_orb.compare import ROOT, events, java_classpath, java_predictions, score
 from experiments.published_orb.javarun import event_lines, grid_runs
 from experiments.published_orb.repair import conditions as repair_conditions
+from experiments.published_orb.authors_data import PAPER, load_arff, release_events
 
 MODELS_FILE = Path(__file__).with_name('models.json')
 TUNING = ['commons-scxml', 'opennlp', 'commons-math']
@@ -41,6 +46,8 @@ def projects(experiment):
         return TUNING
     if experiment == 'test':
         return [p for p in every if p not in TUNING]
+    if experiment == 'authors':
+        return list(PAPER)
     return every
 
 
@@ -52,7 +59,9 @@ def plan(experiment):
     if experiment == 'test':
         named = {k: models[k] for k in ('ORB_default', 'ORB_tuned', 'NAORB', 'NAORB_log_only')}
         return LABELS, RANDOM_SEEDS, named
-    named = {k: models[k] for k in ('ORB_default', 'ORB_tuned')}
+    named = {k: models[k] for k in ('ORB_default', 'ORB_tuned', 'NAORB', 'NAORB_log_only')}
+    if experiment == 'authors':
+        return ['release_SZZ'], RANDOM_SEEDS, named
     return ['BSZZ', 'BSZZ_fp_repaired', 'BSZZ_fn_repaired', 'oracle_imputed'], RANDOM_SEEDS, named
 
 
@@ -73,15 +82,20 @@ def streams(frame, condition, seeds):
         yield [seed], list(events(d, 'label_cond', col))
 
 
-def run(experiment, project, cp):
+def run(experiment, project, cp, upstream):
     conds, seeds, named = plan(experiment)
     names, configs = list(named), list(named.values())
-    data = pd.read_csv(ROOT / 'data/processed/phase2_commits.csv')
-    frame = data[data.project == project].sort_values('author_ts').reset_index(drop=True)
-    truth = frame.label_oracle.to_numpy(dtype=int)
+    if experiment == 'authors':
+        frame, _ = load_arff(upstream / 'datasets' / f'{project}.arff')
+        stream = list(release_events(frame))
+        truth = frame.loc[[i for op, i, _, _ in stream if op == 'P'], 'contains_bug'].to_numpy(dtype=int)
+    else:
+        data = pd.read_csv(ROOT / 'data/processed/phase2_commits.csv')
+        frame = data[data.project == project].sort_values('author_ts').reset_index(drop=True)
+        truth = frame.label_oracle.to_numpy(dtype=int)
+        stream = list(events(frame, 'label_BSZZ', 'fix_ts_BSZZ'))
 
     models = json.loads(MODELS_FILE.read_text())
-    stream = list(events(frame, 'label_BSZZ', 'fix_ts_BSZZ'))
     lines = event_lines(frame, stream)
     check = grid_runs(lines, [models['ORB_default'], models['ORB_tuned'], models['ORB_tuned'] + '|damp=0'],
                       seeds[:1], cp)
@@ -92,7 +106,8 @@ def run(experiment, project, cp):
     print('PARITY_JSON ' + json.dumps(dict(project=project, bridge=True, naorb_off=True)), flush=True)
 
     for condition in conds:
-        for run_seeds, stream in streams(frame, condition, seeds):
+        pairs = [(seeds, stream)] if experiment == 'authors' else streams(frame, condition, seeds)
+        for run_seeds, stream in pairs:
             runs = grid_runs(event_lines(frame, stream), configs, run_seeds, cp)
             for (c, seed), (pred, rescued, weight) in sorted(runs.items()):
                 if len(pred) != len(truth):
@@ -214,7 +229,7 @@ def analyse_test(r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--experiment', choices=['dev', 'test', 'repair'], required=True)
+    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors'], required=True)
     ap.add_argument('--project')
     ap.add_argument('--upstream', type=Path)
     ap.add_argument('--build', type=Path)
@@ -243,7 +258,7 @@ def main():
         return
     if a.project not in projects(a.experiment):
         raise ValueError('Project not in this experiment')
-    run(a.experiment, a.project, java_classpath(a.upstream.resolve(), a.build.resolve()))
+    run(a.experiment, a.project, java_classpath(a.upstream.resolve(), a.build.resolve()), a.upstream.resolve())
 
 
 if __name__ == '__main__':
