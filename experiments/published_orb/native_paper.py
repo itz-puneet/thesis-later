@@ -68,11 +68,12 @@ def archived_score(truth, pred, cp):
     return measured
 
 
-def native_predictions(arff, truth, cp, seed, version, profile=False):
+def native_predictions(arff, truth, cp, seed, version, profile=False, dense=False):
     with tempfile.TemporaryDirectory(prefix='native-orb-') as folder:
         metrics,predictions=Path(folder)/'metrics.csv',Path(folder)/'predictions.csv'
         args=[str(arff.resolve()),str(seed),str(metrics),str(predictions),version]
         if profile: args.append('profile')
+        elif dense: args.append('dense')
         output=run_java(cp,args)
         if 'NATIVE_TASK_DONE' not in output: raise ValueError('Native task did not finish')
         values=np.loadtxt(predictions,delimiter=',',dtype=int,ndmin=2)
@@ -80,17 +81,25 @@ def native_predictions(arff, truth, cp, seed, version, profile=False):
             raise ValueError('Native prediction order, count or scoring truth differs')
         pred=values[:,0]
         if not np.isin(pred,[0,1]).all(): raise ValueError('Invalid native prediction')
-        trajectory=pd.read_csv(metrics)
-        if len(trajectory)!=len(truth): raise ValueError('Incomplete native metric trajectory')
-        r0=trajectory['recall (true positive) for class 0 (percent)'].to_numpy()/100
-        r1=trajectory['recall (true positive) for class 1 (percent)'].to_numpy()/100
-        actual=dict(paper_gmean_avg=float(np.sqrt(r0*r1).mean()),
-                    paper_recall_clean_avg=float(r0.mean()),paper_recall_defect_avg=float(r1.mean()))
         rescored=archived_score(truth,pred,cp)
-        for k in PAPER_METRICS:
-            if not np.isclose(actual[k],rescored[k],atol=1e-12,rtol=0):
-                raise ValueError(f'Archived task versus saved-prediction scoring differs: {k}')
-    return pred,actual
+        if metrics.stat().st_size:
+            trajectory=pd.read_csv(metrics)
+            r0=trajectory['recall (true positive) for class 0 (percent)'].to_numpy()/100
+            r1=trajectory['recall (true positive) for class 1 (percent)'].to_numpy()/100
+            if dense or profile:
+                if len(trajectory)!=len(truth): raise ValueError('Incomplete native metric trajectory')
+                measured=dict(paper_gmean_avg=float(np.sqrt(r0*r1).mean()),
+                              paper_recall_clean_avg=float(r0.mean()),paper_recall_defect_avg=float(r1.mean()))
+            else:
+                if len(trajectory)!=1: raise ValueError('Unexpected sparse native output')
+                measured=dict(paper_gmean=float(np.sqrt(r0[-1]*r1[-1])),
+                              paper_recall_clean=float(r0[-1]),paper_recall_defect=float(r1[-1]))
+            for k,value in measured.items():
+                if not np.isclose(value,rescored[k],atol=1e-12,rtol=0):
+                    raise ValueError(f'Archived task versus saved-prediction scoring differs: {k}')
+        elif dense or profile:
+            raise ValueError('Missing dense native trajectory')
+    return pred,rescored
 
 
 def clean_arff(source, target, excluded):
@@ -155,8 +164,10 @@ def check(upstream, original, build, profile_check=False):
         truth=np.array([0,1,1,0,0])
         for cp,version in [(cp0,'v1.0'),(cp1,'V1.1')]:
             a,_=native_predictions(path,truth,cp,7,version)
-            b,_=native_predictions(path,truth,cp,7,version)
-            assert np.array_equal(a,b), 'Native seed must be repeatable'
+            b,_=native_predictions(path,truth,cp,7,version,dense=True)
+            assert np.array_equal(a,b), 'Output sampling must not affect predictions'
+            repeated,_=native_predictions(path,truth,cp,7,version)
+            assert np.array_equal(a,repeated), 'Native seed must be repeatable'
             if profile_check:
                 profiled,_=native_predictions(path,truth,cp,7,version,profile=True)
                 assert np.array_equal(a,profiled), 'RAM accounting must not affect predictions'
@@ -213,6 +224,7 @@ def main():
               evaluator='Archived FadingFactorEachClassPerformanceEvaluator .99, measured every scored commit',
               native_task='Archived EvaluatePrequentialWFL; UTC; requested seed set after preparation, then public reset',
               resource_accounting='Outer learner measureByteSize returns zero; native task RAM-hours unused; tree memory management unchanged',
+              output_sampling='Only final diagnostic CSV sample; all per-commit predictions rescored by archived evaluator; dense sampling parity checked',
               seeds=list(seeds),frozen_config=cfg,independent_reference=False,pilot=a.pilot,
               primary='paper_gmean_avg',secondary='mcc_avg from common thesis fading matrix',
               multiplicity='Holm across 8 contrasts: 2 Python models x 2 native releases x 2 metrics',

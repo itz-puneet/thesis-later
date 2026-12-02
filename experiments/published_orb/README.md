@@ -153,8 +153,13 @@ in the earlier additional-data comparison. Java's timezone is explicitly UTC.
 
 G-mean and both recalls use the actual archived class-wise fading evaluator
 (factor .99), at every scored commit. All four models' saved predictions are
-scored through it; native task trajectories must agree with this rescoring to
-1e-12. Class-wise fading advances only the observed class's estimator. It differs
+scored through it; dense native task trajectories in the synthetic check must
+agree with this rescoring to 1e-12. Full runs retain every prediction but sample
+the diagnostic CSV only at the end, avoiding costly per-commit model-size
+traversals. The available terminal native recalls must agree with rescoring;
+dense and sparse output must produce identical predictions in the check and NPM
+pilot. Evaluator updates still occur at every commit. Class-wise fading advances
+only the observed class's estimator. It differs
 from the thesis confusion matrix, which decays at every commit. The latter's MCC
 and G-mean are retained in separately named columns for continuity.
 
