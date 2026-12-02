@@ -147,6 +147,69 @@ def select_dev(r):
     return t
 
 
+MARGIN = 0.02
+
+
+def analyse_test(r):
+    """Registered analysis of the test experiment, fixed before the test run.
+
+    Unit: project (18), seeds averaged within a project; "SZZ" means the mean
+    over the six SZZ label sets within a project. All predictions are scored
+    against the reference labels.
+
+    Primary family (Holm over 2), the thesis requirement: NAORB is better than
+    ORB_tuned on SZZ labels in time-averaged MCC (P1) and in time-averaged
+    G-mean (P2); two-sided Wilcoxon signed-rank tests. The requirement is met
+    only if both are significant at 0.05 with a positive Hodges-Lehmann
+    estimate.
+    Secondary family (Holm over 16): NAORB vs ORB_tuned on each SZZ label set
+    for both measures (12); NAORB vs ORB_default on SZZ labels for both (2);
+    non-inferiority of NAORB to ORB_tuned on the reference labels for both
+    (2), one-sided Wilcoxon of the difference plus a 0.02 margin.
+    """
+    from scipy.stats import wilcoxon
+    from codebase.evaluation.metrics import paired_effect
+    from experiments.run_phase2_impact import _holm
+    per = r.groupby(['model', 'project', 'condition'])[['mcc_avg', 'gmean_avg']].mean()
+    szz = per[per.index.get_level_values('condition') != 'oracle'].groupby(['model', 'project']).mean()
+
+    def view(model, condition):
+        f = szz if condition == 'SZZ' else per.xs(condition, level='condition')
+        return f.loc[model]
+
+    rows = []
+
+    def add(family, test, a, b, condition, metric, kind='superiority'):
+        x, y = view(a, condition)[metric], view(b, condition)[metric]
+        x, y = x.sort_index(), y.loc[x.index]
+        e = paired_effect(x.to_numpy(), y.to_numpy())
+        p = e['p_value']
+        if kind == 'non_inferiority':
+            p = float(wilcoxon(x.to_numpy() - y.to_numpy() + MARGIN, alternative='greater').pvalue)
+        rows.append(dict(family=family, test=test, model_a=a, model_b=b, condition=condition, metric=metric,
+                         kind=kind, n=len(x), mean_a=float(x.mean()), mean_b=float(y.mean()),
+                         projects_better=int((x > y).sum()), hodges_lehmann=e['hodges_lehmann'],
+                         ci_low=e['ci_low'], ci_high=e['ci_high'], rank_biserial=e['rank_biserial'], p=p))
+
+    add('primary', 'P1', 'NAORB', 'ORB_tuned', 'SZZ', 'mcc_avg')
+    add('primary', 'P2', 'NAORB', 'ORB_tuned', 'SZZ', 'gmean_avg')
+    for v in SZZ_VARIANTS:
+        for metric in ('mcc_avg', 'gmean_avg'):
+            add('secondary', f'S_{v}_{metric}', 'NAORB', 'ORB_tuned', v, metric)
+    for metric in ('mcc_avg', 'gmean_avg'):
+        add('secondary', f'D_{metric}', 'NAORB', 'ORB_default', 'SZZ', metric)
+    for metric in ('mcc_avg', 'gmean_avg'):
+        add('secondary', f'N_{metric}', 'NAORB', 'ORB_tuned', 'oracle', metric, kind='non_inferiority')
+    t = pd.DataFrame(rows)
+    t['p_holm'] = np.nan
+    for family in ('primary', 'secondary'):
+        m = t.family == family
+        t.loc[m, 'p_holm'] = _holm(t.loc[m, 'p'].to_numpy())
+    primary = t[t.family == 'primary']
+    met = bool(((primary.p_holm < 0.05) & (primary.hodges_lehmann > 0)).all())
+    return t, met
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--experiment', choices=['dev', 'test', 'repair'], required=True)
@@ -170,6 +233,11 @@ def main():
             t.to_csv(a.out / 'dev_selection.csv')
             print(t.round(4).to_string())
             print('SELECTED_JSON ' + json.dumps(dict(model=t.index[0], eligible=bool(t.iloc[0].eligible))))
+        if a.experiment == 'test':
+            t, met = analyse_test(r)
+            t.to_csv(a.out / 'test_results.csv', index=False)
+            print(t.drop(columns=['family', 'kind']).round(4).to_string(index=False))
+            print('REQUIREMENT_MET_JSON ' + json.dumps(dict(met=met)))
         return
     if a.project not in projects(a.experiment):
         raise ValueError('Project not in this experiment')
