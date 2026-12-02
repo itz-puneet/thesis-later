@@ -60,3 +60,17 @@ results/published_orb_dev/*
 !results/published_orb_test/
 results/published_orb_test/*
 !results/published_orb_test/*.csv
+!results/published_orb_repair/
+results/published_orb_repair/*
+!results/published_orb_repair/*.csv
+!results/published_orb_authors/
+results/published_orb_authors/*
+!results/published_orb_authors/*.csv
+!results/published_orb_rq2/
+results/published_orb_rq2/*
+!results/published_orb_rq2/*.csv
+!results/published_orb_dose/
+results/published_orb_dose/*
+!results/published_orb_dose/dose_slopes.csv
+!results/published_orb_dose/dose_advantage.csv
+!results/published_orb_dose/dose_runs.csv.gz
