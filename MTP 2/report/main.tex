@@ -4130,10 +4130,10 @@ NA-ORB is better.}
 Test & NA-ORB & Other & Difference & 95\% CI & Projects & $p$ (Holm) \\
 \midrule
 \multicolumn{7}{@{}l}{\emph{Primary, on the six SZZ label sets}} \\
-P1: MCC, against ORB (tuned) & 0.095 & 0.028 & $+0.063$ & [$+0.041$, $+0.088$] & 17/18 & $<$0.001 \\
-P2: G-mean, against ORB (tuned) & 0.508 & 0.419 & $+0.083$ & [$+0.061$, $+0.108$] & 18/18 & $<$0.001 \\
-P3: MCC, against ORB-L & 0.095 & 0.080 & $+0.009$ & [$-0.002$, $+0.019$] & 13/18 & 0.18 \\
-P4: G-mean, against ORB-L & 0.508 & 0.473 & $+0.026$ & [$+0.013$, $+0.041$] & 16/18 & $<$0.001 \\
+P1: MCC vs ORB (tuned) & 0.095 & 0.028 & $+0.063$ & [$+0.041$, $+0.088$] & 17/18 & $<$0.001 \\
+P2: G-mean vs ORB (tuned) & 0.508 & 0.419 & $+0.083$ & [$+0.061$, $+0.108$] & 18/18 & $<$0.001 \\
+P3: MCC vs ORB-L & 0.095 & 0.080 & $+0.009$ & [$-0.002$, $+0.019$] & 13/18 & 0.18 \\
+P4: G-mean vs ORB-L & 0.508 & 0.473 & $+0.026$ & [$+0.013$, $+0.041$] & 16/18 & $<$0.001 \\
 \midrule
 \multicolumn{7}{@{}l}{\emph{Secondary, against ORB-L, MCC}} \\
 B-SZZ & 0.104 & 0.099 & $+0.003$ & [$-0.008$, $+0.015$] & 12/18 & 1.00 \\
@@ -4149,7 +4149,7 @@ MA-SZZ & 0.511 & 0.471 & $+0.034$ & [$+0.011$, $+0.064$] & 15/18 & 0.19 \\
 L-SZZ & 0.507 & 0.470 & $+0.025$ & [$-0.002$, $+0.061$] & 11/18 & 0.66 \\
 R-SZZ & 0.488 & 0.445 & $+0.027$ & [$+0.007$, $+0.060$] & 13/18 & 0.21 \\
 RA-SZZ & 0.515 & 0.476 & $+0.028$ & [$+0.012$, $+0.065$] & 16/18 & 0.11 \\
-\multicolumn{7}{@{}l}{\emph{Secondary, against ORB-L with damping, SZZ labels}} \\
+\multicolumn{7}{@{}l}{\emph{Secondary, against ORB-L with damping}} \\
 MCC & 0.095 & 0.087 & $-0.000$ & [$-0.007$, $+0.007$] & 8/18 & 1.00 \\
 G-mean & 0.508 & 0.479 & $+0.016$ & [$+0.007$, $+0.033$] & 15/18 & 0.11 \\
 \bottomrule
@@ -4955,23 +4955,6 @@ B.~Han, Q.~Yao, X.~Yu, G.~Niu, M.~Xu, W.~Hu, I.~Tsang, and M.~Sugiyama,
 labels,'' in \emph{Advances in Neural Information Processing Systems
 (NeurIPS)}, 2018.
 
-\bibitem{reed2015bootstrap}
-S.~Reed, H.~Lee, D.~Anguelov, C.~Szegedy, D.~Erhan, and A.~Rabinovich,
-``Training deep neural networks on noisy labels with bootstrapping,'' in
-\emph{International Conference on Learning Representations (ICLR), Workshop
-Track}, 2015.
-
-\bibitem{ghosh2017trees}
-A.~Ghosh, N.~Manwani, and P.~S. Sastry, ``On the robustness of decision tree
-learning under label noise,'' in \emph{Advances in Knowledge Discovery and
-Data Mining (PAKDD)}, Lecture Notes in Computer Science, vol. 10234.
-Springer, 2017.
-
-\bibitem{polyak1992averaging}
-B.~T. Polyak and A.~B. Juditsky, ``Acceleration of stochastic approximation by
-averaging,'' \emph{SIAM Journal on Control and Optimization}, vol.~30, no.~4,
-pp.~838--855, 1992.
-
 \bibitem{northcutt2021confident}
 C.~G. Northcutt, L.~Jiang, and I.~L. Chuang, ``Confident learning: Estimating
 uncertainty in dataset labels,'' \emph{Journal of Artificial Intelligence
@@ -5035,6 +5018,23 @@ pp.~1601--1604, 2010.
 P.~Domingos and G.~Hulten, ``Mining high-speed data streams,'' in
 \emph{Proceedings of the 6th ACM SIGKDD International Conference on Knowledge
 Discovery and Data Mining (KDD)}, 2000, pp.~71--80.
+
+\bibitem{polyak1992averaging}
+B.~T. Polyak and A.~B. Juditsky, ``Acceleration of stochastic approximation by
+averaging,'' \emph{SIAM Journal on Control and Optimization}, vol.~30, no.~4,
+pp.~838--855, 1992.
+
+\bibitem{reed2015bootstrap}
+S.~Reed, H.~Lee, D.~Anguelov, C.~Szegedy, D.~Erhan, and A.~Rabinovich,
+``Training deep neural networks on noisy labels with bootstrapping,'' in
+\emph{International Conference on Learning Representations (ICLR), Workshop
+Track}, 2015.
+
+\bibitem{ghosh2017trees}
+A.~Ghosh, N.~Manwani, and P.~S. Sastry, ``On the robustness of decision tree
+learning under label noise,'' in \emph{Advances in Knowledge Discovery and
+Data Mining (PAKDD)}, Lecture Notes in Computer Science, vol. 10234.
+Springer, 2017.
 
 \end{thebibliography}
 }

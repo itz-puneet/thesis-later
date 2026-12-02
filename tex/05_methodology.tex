@@ -39,9 +39,9 @@ recorded during training. This study answers RQ3.
 In the fourth study, the \emph{noise-aware learner}, ORB is modified on
 the basis of the findings of the third study, so that it is less
 affected by the label noise without having access to the reference
-labels. The modifications are tuned on three projects and tested on the
-other eighteen, and the hypotheses of the test are fixed before it is
-run. This study answers RQ4.
+labels of the project on which it learns. The modifications are tuned on
+three projects and tested on the other eighteen, and the hypotheses of
+the test are fixed before it is run. This study answers RQ4.
 
 The reference labels have several roles in this design. In the first
 study they are the standard against which the SZZ labels are assessed.
@@ -50,7 +50,8 @@ are scored, and they also provide the best available training labels,
 which serve as a baseline for the SZZ-trained models. In the third study
 they are also used to correct the SZZ labels. The noise-aware learner of
 the fourth study never sees them during training, except in the
-condition in which it is trained on them.
+condition in which it is trained on them; it only uses the noise rates
+of each label source, estimated once on the three tuning projects.
 
 \begin{figure}
 \centering

@@ -48,16 +48,24 @@ missed defects reduces the MCC four to six times as fast as noise that
 consists mainly of false positives, and removing the false positives of
 B-SZZ with the help of the reference labels does not raise the MCC. In
 the fourth part, a noise-aware version of ORB (NA-ORB) is developed on
-top of the published learner. It gives the learner log-transformed
-change metrics and lowers the training weight of labels that the model
-supports less than usual. In a test whose hypotheses were fixed before
-it was run, NA-ORB is better than ORB tuned to this data on SZZ labels
-in both MCC (0.087 against 0.028) and G-mean (0.479 against 0.419), for
-every SZZ variant, and it is also better on clean labels and on the
-datasets of ORB's authors. Most of its gain comes from the log transform
-and also appears with clean labels, and it has not yet been tested on
-new projects with reference labels. The remaining work is described at
-the end of the report.
+top of the published learner. A first version gave the learner
+log-transformed change metrics and lowered the training weight of labels
+that the model supports less than usual; it was better than ORB, but
+most of its gain came from the log transform, which helps on clean
+labels as much as on SZZ labels. An analysis of how the noise reaches
+the learner shows that the wrong SZZ labels cannot be told apart from
+the correct ones (AUC at most 0.60), and that the noise harms an online
+learner mainly by adding variance, which averaging over many labels
+removes. NA-ORB therefore smooths each label with the labels of the 30
+most similar recent commits, with a strength equal to the estimated
+noise share of the label source, so that clean labels are used as given.
+In a test whose hypotheses were fixed before it was run, NA-ORB is
+better than ORB tuned to this data on SZZ labels in both MCC (0.095
+against 0.028) and G-mean (0.508 against 0.419). Its noise-handling part
+raises the G-mean over the same learner without it by 0.026, but its
+gain in MCC on the real SZZ labels (0.009) is not significant; under
+injected random noise it improves both measures at every noise level.
+The remaining work is described at the end of the report.
 
 \textbf{Keywords:} just-in-time software defect prediction, SZZ
 algorithm, label noise, verification latency, online learning, class

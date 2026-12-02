@@ -58,4 +58,6 @@ The main contributions of the work reported here are the following.
 
 3.  An explanation of how the noise acts on an online learner, obtained by correcting one type of error at a time and by injecting noise at controlled levels. The learner weights defect labels by their number and not by their correctness, and for the published ORB the loss of genuine defect labels is the costly error (Chapter 7).
 
-4.  A noise-aware online learner, NA-ORB, built on the published ORB, which is better than ORB on the labels of all six SZZ variants in both MCC and G-mean in a test whose hypotheses were fixed in advance, and which is also better on clean labels and on the datasets of ORB's authors (Chapter 8).
+4.  An analysis of how the noise reaches an online learner: the wrong SZZ labels cannot be recognised individually, and the noise acts mainly by adding variance, which averaging over many labels removes (Chapter 8).
+
+5.  A noise-aware online learner, NA-ORB, built on the published ORB, which smooths each label with those of similar commits in proportion to the noise share of the label source. In a test whose hypotheses were fixed in advance it is better than ORB on SZZ labels in both MCC and G-mean and not worse on clean labels; its noise-handling part raises the G-mean, and its gain in MCC is significant under injected random noise but not on the real SZZ labels (Chapter 8).
