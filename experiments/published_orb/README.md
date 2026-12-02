@@ -13,17 +13,42 @@ attribution remain in the downloaded archive.
 |---|---|
 | `PublishedORBBridge.java` | Runs the release on one event stream read from standard input and prints one prediction per commit. |
 | `PublishedORBGrid.java` | Batch driver: many settings and seeds on one stream in one JVM, with the same event handling as the bridge. |
-| `NAORB.java` | NA-ORB, a subclass of the release: log-transformed change metrics and confidence damping of the training weight. With every part switched off it gives the release's predictions. |
+| `NAORB.java` | NA-ORB, a subclass of the release with optional parts: log-transformed change metrics, confidence damping of the training weight, and parts that use the labels of the most similar recent commits (neighbour confidence, posterior relabelling, noise-scaled label smoothing). With every part switched off it gives the release's predictions. |
 | `NativePaperTask.java`, `native_paper.py` | The authors' own task and class-wise evaluator on their ten datasets, for the comparison with Table II of the paper. |
 | `stream.py` | The 90-day verification-latency event schedule, the calls to the bridge, and prequential scoring. |
 | `regimes.py` | Event streams for the other online settings of RQ2 and RQ3 (uniform and no latency, chronological-online, the latency factorial). |
 | `authors_data.py` | Reads the authors' ARFF files with their native label timing. |
 | `javarun.py` | Writes event streams for the batch driver and runs it in parallel. |
 | `tune.py` | Tuning of the published ORB with the authors' parameter grid on the three tuning projects. |
-| `evaluate.py` | All other experiments (dev, test, repair, authors, rq2, dose, sens) and their analysis. |
+| `evaluate.py` | All other experiments (dev, test, repair, authors, rq2, dose, sens, nsdev, nstest, nsdose) and their analysis. |
 | `phase2_tables.py` | Builds `results/published_orb_phase2/` from the RQ2 runs and the batch-model results. |
-| `models.json` | The named settings: `ORB_default`, `ORB_tuned`, the development candidates, `NAORB`, `NAORB_log_only`. |
+| `models.json` | The named settings (see the table of names below), the development candidates and the controls. |
+| `noise_rates.py` | Noise rates of every label source (missed defects `rp`, false alarms `rm`) estimated on the tuning projects only; writes `noise_rates.json`, which fills the placeholders `{rp}`, `{rm}`, `{alpha_lin}`, `{alpha_sq}` of a setting. |
+| `noise_diagnostics.py` | How the noise reaches an online learner, on the tuning projects: can wrong labels be recognised commit by commit, and how a batch model, an online model and an averaged online model are affected. |
 | `check.py` | Synthetic checks of the event schedule, the scoring and the bridge. |
+
+## Names in the code and in the thesis
+
+| Code | Thesis | Setting |
+|---|---|---|
+| `ORB_default` | ORB | the authors' settings |
+| `ORB_tuned` | ORB (tuned) | the authors' grid search on the tuning projects |
+| `ORB_L` (= `NAORB_log_only`) | ORB-L | ORB (tuned) with log-transformed change metrics |
+| `NAORB` | ORB-L with damping | ORB-L with confidence damping (W = 200); the first version of NA-ORB |
+| `NAORB_S` | NA-ORB | ORB-L with damping and noise-scaled neighbourhood label smoothing (30 neighbours, strength = noise share of the label source) |
+| `NAORB_S_control` | fixed smoothing | as NA-ORB, but strength 0.72 for every label source, including the reference labels |
+
+## Noise-scaled label smoothing
+
+For a training example with label y, the 30 most similar commits among the last
+500 training examples are found (Euclidean distance on the standardised
+inputs), and eta is the share of them with a defect label. The learner is
+trained on the soft label q = (1 - a) y + a eta, where a = rp + rm is the noise
+share of the label source estimated on the tuning projects (0 for the
+reference labels, so they are used as given). A soft label is learned by
+training each tree on both labels, with the learner's own oversampled weights
+multiplied by q and 1 - q; the class sizes and the defect-label buffer still
+follow the given label.
 
 ## How a label reaches the learner
 
@@ -45,9 +70,14 @@ Every experiment runs on GitHub Actions; nothing substantial runs locally.
 - **Published ORB tuning** (`published_orb_tuning.yml`): `grid1`, then `grid2`.
 - **Published ORB experiments** (`published_orb_experiments.yml`): one
   experiment per run (`dev`, `test`, `repair`, `authors`, `rq2`, `dose`,
-  `sens`). Each job first checks that the batch driver gives the bridge's
-  predictions for `ORB_default`, and that NA-ORB with every part switched off
-  gives the predictions of `ORB_tuned`.
+  `sens`, `nsdev`, `nstest`, `nsdose`). Each job first checks that the batch
+  driver gives the bridge's predictions for `ORB_default`, and that NA-ORB
+  with every part switched off gives the predictions of `ORB_tuned`; the
+  `ns` experiments also check that the neighbourhood parts switched off give
+  ORB-L's predictions. `nsdev` selects the noise-handling part on the tuning
+  projects (rule in `select_smooth_dev`), `nstest` is the registered test of
+  the selected model (`analyse_ns_test`), and `nsdose` runs random and
+  size-dependent injected noise.
 - **Published ORB paper reproduction** (`published_orb_comparison.yml`): the
   authors' task and evaluator on their ten datasets, v1.0 and V1.1, 30
   executions each. Run `pilot` (NPM, one seed) before `full`. If the analysis

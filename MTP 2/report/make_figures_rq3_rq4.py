@@ -5,8 +5,8 @@ Run from the repository root:
 
 The report figures (PDF) go to the figures/ folder next to this script, and
 the slide versions (PNG, larger text) go to scripts/presentation/images/.
-All figures are built from the committed results of the published ORB and
-NA-ORB (results/published_orb_*).
+All figures are built from the committed results of the published ORB,
+ORB-L and NA-ORB (results/published_orb_*).
 """
 from pathlib import Path
 
@@ -31,9 +31,13 @@ PROFILE_NAME = {"fp_heavy": "FP-heavy (B-SZZ rates)", "mid": "Intermediate (RA-S
 BLUE, RED, GREY, GREEN, ORANGE = "#2b6ca3", "#b5412f", "#9aa0a6", "#3c8d5a", "#d98b2b"
 NAVY = "#5b6b8c"
 PROFILE_COLOUR = {"fp_heavy": RED, "mid": ORANGE, "fn_heavy": BLUE, "symmetric": GREY}
-MODEL_NAME = {"ORB_default": "ORB", "ORB_tuned": "ORB (tuned)", "NAORB_log_only": "NA-ORB without damping",
-              "NAORB": "NA-ORB"}
-MODEL_COLOUR = {"ORB_default": GREY, "ORB_tuned": NAVY, "NAORB_log_only": GREEN, "NAORB": BLUE}
+MODEL_NAME = {"ORB_default": "ORB", "ORB_tuned": "ORB (tuned)", "ORB_L": "ORB-L", "NAORB_log_only": "ORB-L",
+              "NAORB": "ORB-L with damping", "NAORB_S": "NA-ORB", "NAORB_S_control": "Fixed smoothing"}
+MODEL_COLOUR = {"ORB_default": GREY, "ORB_tuned": NAVY, "ORB_L": GREEN, "NAORB_log_only": GREEN, "NAORB": ORANGE,
+                "NAORB_S": BLUE, "NAORB_S_control": RED}
+NS_PROFILE_NAME = {"symmetric": "Random, symmetric", "mid": "Random, RA-SZZ rates",
+                   "mid_size": "Size-dependent, RA-SZZ rates"}
+NS_PROFILE_COLOUR = {"symmetric": GREY, "mid": ORANGE, "mid_size": RED}
 
 REPORT_STYLE = {
     "font.size": 9, "axes.titlesize": 9.5, "axes.labelsize": 9,
@@ -160,10 +164,10 @@ def fig_weight(d, slide):
 
 # ------------------------------------------------------------------ RQ4
 def fig_models(slide):
-    r = pd.read_csv(RES / "published_orb_test/test_runs.csv")
+    r = pd.read_csv(RES / "published_orb_nstest/nstest_runs.csv")
     pm = project_means(r, ["condition", "model"], ("mcc_avg", "gmean_avg")).groupby(["condition", "model"]).mean()
     conds = ["oracle"] + VARIANTS
-    models = ["ORB_default", "ORB_tuned", "NAORB_log_only", "NAORB"]
+    models = ["ORB_tuned", "ORB_L", "NAORB", "NAORB_S"]
     fig, axes = plt.subplots(2, 1, figsize=(7.0, 4.6) if not slide else (8.4, 4.4), sharex=True)
     x = np.arange(len(conds))
     w = 0.2
@@ -173,7 +177,7 @@ def fig_models(slide):
                    color=MODEL_COLOUR[m], label=MODEL_NAME[m])
         ax.set_ylabel(f"{ylabel} (time-averaged)")
         ax.grid(axis="x", visible=False)
-    axes[1].set_ylim(0.3, 0.55)
+    axes[1].set_ylim(0.3, 0.58)
     axes[1].set_xticks(x, [NAME[c] for c in conds])
     axes[1].set_xlabel("Training labels")
     axes[0].legend(frameon=False, ncol=4, loc="lower center", bbox_to_anchor=(0.5, 1.0))
@@ -182,44 +186,80 @@ def fig_models(slide):
 
 
 def fig_paired(slide):
-    r = pd.read_csv(RES / "published_orb_test/test_runs.csv")
+    r = pd.read_csv(RES / "published_orb_nstest/nstest_runs.csv")
     r = r[r.condition.isin(VARIANTS)]
     pm = project_means(r, ["model"], ("mcc_avg", "gmean_avg"))
     fig, axes = plt.subplots(1, 2, figsize=(6.4, 3.1))
     for ax, metric, title in zip(axes, ["mcc_avg", "gmean_avg"], ["(a) MCC", "(b) G-mean"]):
         piv = pm[metric].unstack()
-        lo = min(piv.NAORB.min(), piv.ORB_tuned.min()) - 0.02
-        hi = max(piv.NAORB.max(), piv.ORB_tuned.max()) + 0.02
+        lo = min(piv.NAORB_S.min(), piv.ORB_tuned.min(), piv.ORB_L.min()) - 0.02
+        hi = max(piv.NAORB_S.max(), piv.ORB_tuned.max(), piv.ORB_L.max()) + 0.02
         ax.plot([lo, hi], [lo, hi], color="k", lw=0.7, ls="--")
-        ax.scatter(piv.ORB_tuned, piv.NAORB, s=22, color=BLUE, zorder=3)
+        ax.scatter(piv.ORB_tuned, piv.NAORB_S, s=22, color=NAVY, zorder=3, label="Against ORB (tuned)")
+        ax.scatter(piv.ORB_L, piv.NAORB_S, s=22, marker="^", color=GREEN, zorder=3, label="Against ORB-L")
         ax.set_xlim(lo, hi)
         ax.set_ylim(lo, hi)
-        ax.set_xlabel("ORB (tuned)")
+        ax.set_xlabel("Other model")
         ax.set_ylabel("NA-ORB")
         ax.set_title(title)
         ax.set_aspect("equal")
+    axes[0].legend(frameon=False, loc="upper left", fontsize=7)
     fig.tight_layout()
     save(fig, "fig_paired", slide)
 
 
-def fig_noise_advantage(d, slide):
-    sub = d[(d.arm == "uniform") & ~d.project.isin(TUNING)]
-    pm = project_means(sub, ["model", "profile", "dose"]).mcc_avg.groupby(["model", "profile", "dose"]).mean()
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.8) if not slide else (8.4, 3.0), sharey=False)
-    for p in PROFILES:
-        a = pm.loc["NAORB", p] - pm.loc["ORB_tuned_instrumented", p]
-        b = pm.loc["NAORB", p] - pm.loc["NAORB_log_only", p]
-        axes[0].plot(a.index, a.values, marker="o", ms=3, lw=1.3, color=PROFILE_COLOUR[p], label=PROFILE_NAME[p])
-        axes[1].plot(b.index, b.values, marker="o", ms=3, lw=1.3, color=PROFILE_COLOUR[p], label=PROFILE_NAME[p])
+def fig_gain_noise(slide):
+    """Gain over ORB-L for each label source against its noise share (18 test projects)."""
+    import json
+    rates = json.loads((ROOT / "experiments/published_orb/noise_rates.json").read_text())
+    r = pd.read_csv(RES / "published_orb_nstest/nstest_runs.csv")
+    pm = project_means(r, ["condition", "model"], ("mcc_avg", "gmean_avg"))
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.9) if not slide else (8.4, 3.1))
+    for ax, metric, title in zip(axes, ["mcc_avg", "gmean_avg"], ["(a) MCC", "(b) G-mean"]):
+        for model, marker, dx in (("NAORB_S", "o", -0.006), ("NAORB_S_control", "s", 0.006)):
+            xs, ms, los, his = [], [], [], []
+            for c in ["oracle"] + VARIANTS:
+                gain = (pm.xs((c, model), level=["condition", "model"])[metric]
+                        - pm.xs((c, "ORB_L"), level=["condition", "model"])[metric])
+                m, lo, hi = mean_ci(gain.to_numpy())
+                xs.append(rates[c]["rp"] + rates[c]["rm"] + dx)
+                ms.append(m)
+                los.append(m - lo)
+                his.append(hi - m)
+            ax.errorbar(xs, ms, yerr=[los, his], fmt=marker, ms=4, lw=1, capsize=2,
+                        color=MODEL_COLOUR[model], label=MODEL_NAME[model])
+        for c in VARIANTS:
+            ax.annotate(NAME[c], (rates[c]["rp"] + rates[c]["rm"], ax.get_ylim()[0]), fontsize=6.5,
+                        ha="center", va="bottom", rotation=90, color="0.35")
+        ax.axhline(0, color="k", lw=0.6)
+        ax.set_xlabel("Noise share of the training labels ($r_+ + r_-$)")
+        ax.set_title(title)
+    axes[0].set_ylabel("Gain over ORB-L")
+    axes[0].legend(frameon=False, loc="upper left", fontsize=7 if not slide else 8)
+    fig.tight_layout()
+    save(fig, "fig_gain_noise" if not slide else "gain_noise", slide)
+
+
+def fig_ns_dose(slide):
+    d = pd.read_csv(RES / "published_orb_nsdose/nsdose_runs.csv")
+    d[["profile", "dose", "arm"]] = d.condition.str.split("|", expand=True)
+    d["dose"] = d.dose.astype(float)
+    pm = project_means(d, ["model", "profile", "dose"]).mcc_avg.groupby(["model", "profile", "dose"]).mean()
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.8) if not slide else (8.4, 3.0))
+    for p in NS_PROFILE_NAME:
+        a = pm.loc["NAORB_S", p] - pm.loc["ORB_L", p]
+        b = pm.loc["ORB_L", p] - pm.loc["ORB_tuned", p]
+        axes[0].plot(a.index, a.values, marker="o", ms=3, lw=1.3, color=NS_PROFILE_COLOUR[p], label=NS_PROFILE_NAME[p])
+        axes[1].plot(b.index, b.values, marker="o", ms=3, lw=1.3, color=NS_PROFILE_COLOUR[p], label=NS_PROFILE_NAME[p])
     for ax in axes:
         ax.axhline(0, color="k", lw=0.6)
         ax.set_xlabel("Fraction of labels flipped")
     axes[0].set_ylabel("Difference in MCC")
-    axes[0].set_title("(a) NA-ORB minus tuned ORB")
-    axes[1].set_title("(b) NA-ORB minus NA-ORB without damping")
+    axes[0].set_title("(a) NA-ORB minus ORB-L")
+    axes[1].set_title("(b) ORB-L minus ORB (tuned)")
     axes[0].legend(frameon=False, fontsize=7 if not slide else 8)
     fig.tight_layout()
-    save(fig, "fig_noise_advantage" if not slide else "noise_advantage", slide)
+    save(fig, "fig_ns_dose" if not slide else "ns_dose", slide)
 
 
 def fig_authors(slide):
@@ -227,13 +267,14 @@ def fig_authors(slide):
     pm = project_means(r, ["model"], ("mcc_avg", "gmean_avg"))
     fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.9) if not slide else (8.4, 3.0))
     models = ["ORB_default", "ORB_tuned", "NAORB"]
+    colour = {"ORB_default": GREY, "ORB_tuned": NAVY, "NAORB": ORANGE}
     for ax, metric, title in zip(axes, ["mcc_avg", "gmean_avg"], ["(a) MCC", "(b) G-mean"]):
         piv = pm[metric].unstack()
         order = piv.NAORB.sort_values().index
         y = np.arange(len(order))
         h = 0.27
         for i, m in enumerate(models):
-            ax.barh(y + (i - 1) * h, piv.loc[order, m], h, color=MODEL_COLOUR[m], label=MODEL_NAME[m])
+            ax.barh(y + (i - 1) * h, piv.loc[order, m], h, color=colour[m], label=MODEL_NAME[m])
         ax.set_yticks(y, [p.capitalize() if p != "npm" else "NPM" for p in order], fontsize=7 if not slide else 8)
         ax.set_title(title)
         ax.grid(axis="y", visible=False)
@@ -250,11 +291,13 @@ if __name__ == "__main__":
     fig_weight(d, False)
     fig_models(False)
     fig_paired(False)
-    fig_noise_advantage(d, False)
+    fig_gain_noise(False)
+    fig_ns_dose(False)
     fig_authors(False)
     plt.rcParams.update(SLIDE_STYLE)
     fig_repair(True)
     fig_weight(d, True)
     fig_models(True)
-    fig_noise_advantage(d, True)
+    fig_gain_noise(True)
+    fig_ns_dose(True)
     fig_authors(True)
