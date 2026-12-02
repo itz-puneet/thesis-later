@@ -995,16 +995,17 @@ clean labels and without losing performance when the labels are clean.
 
 On the projects studied, the answer is yes for the performance on noisy
 labels, and only in part for the claim that the gain comes from handling
-the noise. NA-ORB is better than the tuned published ORB on SZZ labels
-in both MCC and G-mean, for all six SZZ variants and in 17 or 18 of the
-18 projects, and it is not worse on clean labels. Its noise-handling
-part, neighbourhood label smoothing whose strength follows the noise
-share of the labels, raises the G-mean significantly over the same
-learner without it, reduces the cost of the noise in the mean from 0.042
-to 0.029 MCC (not significantly), and under injected random noise it
-improves both measures at every dose. On the real SZZ labels of the test
-projects, however, its gain in MCC (0.009 to 0.015) is not significant,
-and a fixed amount of smoothing gains almost as much on clean labels.
+the noise. NA-ORB is better than the tuned published ORB on the SZZ
+labels in both MCC and G-mean (in 17 and 18 of the 18 projects), its
+mean is higher for each of the six variants, and it is not worse on
+clean labels. Its noise-handling part, neighbourhood label smoothing
+whose strength follows the noise share of the labels, raises the G-mean
+significantly over the same learner without it, reduces the cost of the
+noise in the mean from 0.042 to 0.029 MCC (not significantly), and under
+injected random noise it improves both measures at every dose. On the
+real SZZ labels of the test projects, however, its gain in MCC (0.009 to
+0.015) is not significant, and a fixed amount of smoothing gains almost
+as much on clean labels.
 
 Several points must be stated.
 
@@ -1018,8 +1019,8 @@ Several points must be stated.
   \emph{The wrong SZZ labels cannot be recognised individually.} They
   look like correct ones in every property examined (AUC at most 0.60),
   which limits any method that tries to find and correct them. The noise
-  harms an online learner mainly through variance, and the part that
-  worked, smoothing, addresses exactly that.
+  harms an online learner mainly through variance, and smoothing, the
+  part that helped, is aimed at this.
 \item
   \emph{Structured noise is harder.} When the errors follow commit size,
   as with real SZZ labels, neighbouring commits share them, and
