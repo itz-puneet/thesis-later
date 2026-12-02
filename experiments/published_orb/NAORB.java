@@ -42,6 +42,12 @@ import moa.core.MiscUtils;
  *             model confidence: eta / base for a defect label and
  *             (1 - eta) / (1 - base) for a clean label, limited to [minc, 1] [0]
  *   smooth=a  train on the soft label q = (1 - a) y + a eta [0]
+ *   side=s    which labels are smoothed: 0 both, 1 clean labels only (defect
+ *             labels are learned as given), 2 defect labels only [0]
+ *   split=1   learn the other label with the example's own weight, so that a
+ *             soft label splits the weight the learner gives to the example
+ *             between the two classes, instead of using the learner's weight
+ *             for the other class [0]
  *   post=1    train on the soft label q = P(true defect | y, eta) under
  *             class-conditional noise with rates rp = P(y = 0 | defect) and
  *             rm = P(y = 1 | clean), where P(defect) is estimated as
@@ -83,7 +89,8 @@ public class NAORB extends WFL_OO_ORB_Oza {
     long nSeen = 0;
     final double[] runMean = new double[14], runM2 = new double[14];
     public long nSoft = 0;
-    int teach = 0;
+    int teach = 0, side = 0;
+    boolean split = false;
     double tlr = 0.05;
     final double[] tw = new double[15], twAvg = new double[15];
     long tSteps = 0;
@@ -115,6 +122,8 @@ public class NAORB extends WFL_OO_ORB_Oza {
                 case "rp": rp = v; break;
                 case "rm": rm = v; break;
                 case "teach": teach = (int) v; break;
+                case "side": side = (int) v; break;
+                case "split": split = v != 0; break;
                 case "tlr": tlr = v; break;
                 default: throw new IllegalArgumentException("Unknown part " + kv[0]);
             }
@@ -252,7 +261,8 @@ public class NAORB extends WFL_OO_ORB_Oza {
                                               : (1 - est[0]) / Math.max(1 - base[0], 1e-6);
                     nc = Math.max(Math.min(ratio, 1.0), minc);
                 }
-                if (smooth > 0) q = (1 - smooth) * given + smooth * eta;
+                if (smooth > 0 && !(side == 1 && given == 1) && !(side == 2 && given == 0))
+                    q = (1 - smooth) * given + smooth * eta;
                 if (post && rp + rm > 0 && rp + rm < 1) {
                     double pi = Math.min(Math.max((eta - rm) / (1 - rp - rm), 0.01), 0.99);
                     double l1 = given == 1 ? 1 - rp : rp, l0 = given == 1 ? rm : 1 - rm;
@@ -310,7 +320,7 @@ public class NAORB extends WFL_OO_ORB_Oza {
                 this.ensemble[i].trainOnInstance(weightedInst);
             }
             if (soft) {
-                double wo = orbWeight(other, obf) * (1 - qGiven);
+                double wo = (split ? k : orbWeight(other, obf)) * (1 - qGiven);
                 if (cap > 0) wo = Math.min(wo, cap);
                 if (wo > 0) {
                     Instance weightedOther = (Instance) other.copy();

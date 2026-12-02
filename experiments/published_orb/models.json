@@ -48,5 +48,13 @@
   "decay_0.999": "50;0.3;10;12;1.5;3|40|0.999|log=1;damp=0;rescue=0;cap=0",
   "teacher": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;teach=1;smooth={alpha_lin}",
   "teacher_and_neighbours": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;teach=2;smooth={alpha_lin}"
+ },
+ "lopo_candidates": {
+  "both_full": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth={alpha_lin}",
+  "both_half": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth={alpha_half}",
+  "both_quarter": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth={alpha_quarter}",
+  "clean_full": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth={alpha_lin};side=1",
+  "clean_half": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth={alpha_half};side=1",
+  "both_full_k100": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=100;smooth={alpha_lin}"
  }
 }

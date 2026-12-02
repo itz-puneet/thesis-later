@@ -62,6 +62,22 @@ def load():
     return json.loads(OUT.read_text())
 
 
+_WITHOUT = {}
+
+
+def rates_without(project):
+    """Rates of the reference and the six SZZ label sources on all projects except `project`
+    (used by the leave-one-project-out experiment)."""
+    if project not in _WITHOUT:
+        data = pd.read_csv(ROOT / 'data/processed/phase2_commits.csv')
+        rest = data[data.project != project]
+        table = {'oracle': dict(rp=0.0, rm=0.0, signal=1.0)}
+        for v in SZZ_VARIANTS:
+            table[v] = rates(rest.label_oracle, rest[f'label_{v}'])
+        _WITHOUT[project] = table
+    return _WITHOUT[project]
+
+
 def source_of(condition):
     """Label source of an experiment condition: 'oracle', an SZZ variant or 'profile|dose'."""
     parts = condition.split('|')
@@ -76,9 +92,10 @@ def fill(config, condition, table=None):
         return config
     r = (table or load())[source_of(condition)]
     noise = r['rp'] + r['rm']
+    a = min(max(noise, 0.0), 1.0)
     return (config.replace('{rp}', f"{r['rp']:.4f}").replace('{rm}', f"{r['rm']:.4f}")
-            .replace('{alpha_lin}', f'{min(max(noise, 0.0), 1.0):.4f}')
-            .replace('{alpha_sq}', f'{min(max(noise, 0.0), 1.0) ** 2:.4f}'))
+            .replace('{alpha_lin}', f'{a:.4f}').replace('{alpha_sq}', f'{a ** 2:.4f}')
+            .replace('{alpha_half}', f'{a / 2:.4f}').replace('{alpha_quarter}', f'{a / 4:.4f}'))
 
 
 if __name__ == '__main__':

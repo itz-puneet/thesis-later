@@ -53,6 +53,11 @@ Experiments (projects x label conditions x seeds x models):
           model (NAORB_SEL) uses, at each commit, whichever of NAORB and NAORB_S
           has the lower balanced error on the SZZ labels arrived so far
           (selection.py); it is computed from their prediction sequences.
+  nslopo  Leave-one-project-out selection of the noise-handling part: all 21
+          projects, the seven label sources, 5 seeds, ORB_tuned, ORB_L, NAORB
+          and the candidates in models.json["lopo_candidates"]. The noise rates
+          that fill a setting are estimated on the other 20 projects. For each
+          project the candidate is selected on the other 20 (analyse_lopo).
 
 Named settings live in models.json next to this file. Every job first checks
 that the batch driver gives the bridge's predictions for ORB_default, and that
@@ -73,7 +78,7 @@ from experiments.published_orb.authors_data import PAPER, load_arff, release_eve
 from experiments.published_orb.regimes import events_chronological_online, events_factorial, events_latency
 from codebase.evaluation.metrics import PrequentialTracker, mcc, gmean
 from codebase.noise.injection import load_bias_profiles
-from experiments.published_orb.noise_rates import fill
+from experiments.published_orb.noise_rates import fill, rates_without
 
 MODELS_FILE = Path(__file__).with_name('models.json')
 TUNING = ['commons-scxml', 'opennlp', 'commons-math']
@@ -130,6 +135,9 @@ def plan(experiment):
     if experiment == 'nssel':
         named = {k: models[k] for k in ('ORB_tuned', 'ORB_L', 'NAORB', 'NAORB_S')}
         return LABELS, RANDOM_SEEDS, named
+    if experiment == 'nslopo':
+        named = {**{k: models[k] for k in ('ORB_tuned', 'ORB_L', 'NAORB')}, **models['lopo_candidates']}
+        return LABELS, RANDOM_SEEDS[:5], named
     if experiment == 'nsdose':
         named = {k: models[k] for k in ('ORB_tuned', 'ORB_L', 'NAORB_S')}
         conds = [f'{p}|{d}|real' for p in ('symmetric', 'mid', 'mid_size') for d in DOSES]
@@ -177,7 +185,7 @@ def plain_score(truth, train, start):
 def work(experiment, frame, condition, seeds):
     """Yield (seeds, stream, scorer) for one condition; noisy or imputed labels need one stream per seed."""
     ref = frame.label_oracle.to_numpy(dtype=int)
-    if experiment in ('dev', 'test', 'nsdev', 'nstest', 'nsexplore', 'nssel'):
+    if experiment in ('dev', 'test', 'nsdev', 'nstest', 'nsexplore', 'nssel', 'nslopo'):
         label, fix = ('label_oracle', 'fix_ts') if condition == 'oracle' else (f'label_{condition}', f'fix_ts_{condition}')
         yield seeds, list(events(frame, label, fix)), standard_score(ref, keep_predictions=experiment == 'nssel')
         return
@@ -288,7 +296,8 @@ def run(experiment, project, cp, upstream):
             pairs = [(seeds, stream, standard_score(truth))]
         else:
             pairs = work(experiment, frame, condition, seeds)
-        filled = [fill(c, condition) for c in configs]
+        table = rates_without(project) if experiment == 'nslopo' else None
+        filled = [fill(c, condition, table) for c in configs]
         for run_seeds, stream, scorer in pairs:
             n_pred = sum(1 for e in stream if e[0] == 'P')
             runs = grid_runs(event_lines(frame, stream), filled, run_seeds, cp)
@@ -643,10 +652,107 @@ def analyse_ns_select(r):
     return t, met, same
 
 
+ALPHA_LOPO = 0.05 / 3
+
+
+def analyse_lopo(r):
+    """Registered analysis of nslopo, fixed before the nslopo run.
+
+    Unit: project; seeds averaged within a project; "SZZ" is the mean over the
+    six SZZ label sets within a project; scoring against the reference labels.
+
+    Selection. For each project p of the 21, every candidate in
+    models.json["lopo_candidates"] is compared with ORB_L on the other 20
+    projects: mean gain on SZZ labels in MCC and in G-mean. A candidate is
+    eligible if its MCC gain is positive and its G-mean gain at least -0.01; the
+    eligible candidate with the best mean rank of the two gains is selected,
+    ties going to the earlier candidate in models.json. If none is eligible,
+    NAORB (no smoothing) is used. NA-ORB's result on p is the selected
+    candidate's result on p (noise rates for p were also estimated without p).
+
+    This is the third test of the noise claim on the 18 reporting projects, so
+    the primary tests use alpha = 0.05/3 (Bonferroni over the three rounds).
+    Primary family (Holm over 4, on the 18 reporting projects):
+      P1, P2  NA-ORB is better than ORB_tuned on SZZ labels in MCC and G-mean.
+      P3      NA-ORB is better than ORB_L on SZZ labels in MCC.
+      P4      NA-ORB is not worse than ORB_L in G-mean on SZZ labels by more than
+              0.01 (one-sided, difference plus 0.01).
+    Met only if all four are significant at 0.05/3 after Holm, with positive
+    Hodges-Lehmann estimates for P1 to P3. Two-sided Wilcoxon signed-rank tests
+    unless stated.
+    Secondary family (Holm over 16): P3 and P4 on all 21 projects; NA-ORB
+    against NAORB (the same learner without smoothing) on SZZ labels in MCC and
+    G-mean, on the 18 projects; NA-ORB against ORB_L on each SZZ label set in
+    MCC and G-mean, on the 18 projects.
+    """
+    from scipy.stats import wilcoxon
+    from codebase.evaluation.metrics import paired_effect
+    from experiments.run_phase2_impact import _holm
+    candidates = list(json.loads(MODELS_FILE.read_text())['lopo_candidates'])
+    per = r.groupby(['model', 'project', 'condition'])[['mcc_avg', 'gmean_avg']].mean()
+    szz = per[per.index.get_level_values('condition') != 'oracle'].groupby(['model', 'project']).mean()
+    every = sorted(r.project.unique())
+    chosen = {}
+    for p in every:
+        rest = [q for q in every if q != p]
+        base = szz.loc['ORB_L'].loc[rest]
+        gains = pd.DataFrame({c: (szz.loc[c].loc[rest] - base).mean() for c in candidates}).T
+        gains['order'] = range(len(gains))
+        ok = gains[(gains.mcc_avg > 0) & (gains.gmean_avg >= -0.01)].copy()
+        if ok.empty:
+            chosen[p] = 'NAORB'
+            continue
+        ok['rank'] = (ok.mcc_avg.rank(ascending=False) + ok.gmean_avg.rank(ascending=False)) / 2
+        chosen[p] = ok.sort_values(['rank', 'order']).index[0]
+    rows = [dict(model='NAORB_LOPO', project=p, condition=c, **per.loc[(chosen[p], p, c)].to_dict())
+            for p in every for c in LABELS]
+    per = pd.concat([per, pd.DataFrame(rows).set_index(['model', 'project', 'condition'])])
+    szz = per[per.index.get_level_values('condition') != 'oracle'].groupby(['model', 'project']).mean()
+    reporting = [p for p in every if p not in TUNING]
+
+    def view(model, condition, projects):
+        f = szz if condition == 'SZZ' else per.xs(condition, level='condition')
+        return f.loc[model].loc[projects].sort_index()
+
+    out = []
+
+    def pair(family, test, a, b, condition, metric, projects, kind='superiority'):
+        x, y = view(a, condition, projects)[metric], view(b, condition, projects)[metric]
+        e = paired_effect(x.to_numpy(), y.to_numpy())
+        p = e['p_value']
+        if kind == 'non_inferiority':
+            p = float(wilcoxon(x.to_numpy() - y.to_numpy() + NI_MARGIN_NS, alternative='greater').pvalue)
+        out.append(dict(family=family, test=test, model_a=a, model_b=b, condition=condition, metric=metric,
+                        kind=kind, n=len(x), mean_a=float(x.mean()), mean_b=float(y.mean()),
+                        projects_better=int((x > y).sum()), hodges_lehmann=e['hodges_lehmann'],
+                        ci_low=e['ci_low'], ci_high=e['ci_high'], rank_biserial=e['rank_biserial'], p=p))
+
+    pair('primary', 'P1', 'NAORB_LOPO', 'ORB_tuned', 'SZZ', 'mcc_avg', reporting)
+    pair('primary', 'P2', 'NAORB_LOPO', 'ORB_tuned', 'SZZ', 'gmean_avg', reporting)
+    pair('primary', 'P3', 'NAORB_LOPO', 'ORB_L', 'SZZ', 'mcc_avg', reporting)
+    pair('primary', 'P4', 'NAORB_LOPO', 'ORB_L', 'SZZ', 'gmean_avg', reporting, kind='non_inferiority')
+    pair('secondary', 'P3_all21', 'NAORB_LOPO', 'ORB_L', 'SZZ', 'mcc_avg', every)
+    pair('secondary', 'P4_all21', 'NAORB_LOPO', 'ORB_L', 'SZZ', 'gmean_avg', every, kind='non_inferiority')
+    pair('secondary', 'D_mcc', 'NAORB_LOPO', 'NAORB', 'SZZ', 'mcc_avg', reporting)
+    pair('secondary', 'D_gmean', 'NAORB_LOPO', 'NAORB', 'SZZ', 'gmean_avg', reporting)
+    for v in SZZ_VARIANTS:
+        for metric in ('mcc_avg', 'gmean_avg'):
+            pair('secondary', f'S_{v}_{metric}', 'NAORB_LOPO', 'ORB_L', v, metric, reporting)
+    t = pd.DataFrame(out)
+    t['p_holm'] = np.nan
+    for family in ('primary', 'secondary'):
+        m = t.family == family
+        t.loc[m, 'p_holm'] = _holm(t.loc[m, 'p'].to_numpy())
+    prim = t[t.family == 'primary']
+    met = bool((prim.p_holm < ALPHA_LOPO).all() and (prim[prim.test != 'P4'].hodges_lehmann > 0).all())
+    return t, met, chosen
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose', 'sens',
-                                             'nsdev', 'nstest', 'nsdose', 'nsexplore', 'nssel'], required=True)
+                                             'nsdev', 'nstest', 'nsdose', 'nsexplore', 'nssel', 'nslopo'],
+                    required=True)
     ap.add_argument('--project')
     ap.add_argument('--upstream', type=Path)
     ap.add_argument('--build', type=Path)
@@ -675,6 +781,13 @@ def main():
             t.to_csv(a.out / 'nsdev_selection.csv')
             print(t.round(4).to_string())
             print('SELECTED_JSON ' + json.dumps(dict(model=t.index[0], eligible=bool(t.iloc[0].eligible))))
+        if a.experiment == 'nslopo':
+            t, met, chosen = analyse_lopo(r)
+            t.to_csv(a.out / 'nslopo_results.csv', index=False)
+            pd.Series(chosen, name='selected').to_csv(a.out / 'nslopo_selected.csv')
+            print(t.drop(columns=['kind']).round(4).to_string(index=False))
+            print('SELECTED ' + json.dumps(chosen))
+            print('REQUIREMENT_MET_JSON ' + json.dumps(dict(met=met)))
         if a.experiment == 'nssel':
             t, met, same = analyse_ns_select(r)
             t.to_csv(a.out / 'nssel_results.csv', index=False)
