@@ -11,7 +11,7 @@ The thesis work runs in four stages. Each stage has a report and slides under `M
 | First | `MTP 1/` | Survey, objectives, dataset, proposed methodology | | 1 to 3 | | |
 | Second | `MTP 2/` | RQ1: label quality. RQ2: impact on models | 1, 2 | 4, 5 | `evaluate_confusion_matrix.py`, `run_phase1_oracle.py`, `run_phase2_impact.py`; online learner: `published_orb/evaluate.py --experiment rq2`, `phase2_tables.py` | `results/phase1/`, `phase1_raw/`, `phase2/` (batch models), `published_orb_rq2/`, `published_orb_phase2/` |
 | Third | `MTP 3/` | RQ3: mechanism of the noise effect | 3 | 6 | `published_orb/evaluate.py --experiment repair` and `dose` | `results/published_orb_repair/`, `published_orb_dose/` |
-| Fourth | `MTP 4/` | RQ4: noise-aware online learner (NA-ORB) | 4 to 6 | 7 | `published_orb/tune.py`, `published_orb/evaluate.py --experiment dev`, `test`, `authors`; `published_orb/NAORB.java` | `results/published_orb_tuning/`, `published_orb_dev/`, `published_orb_test/`, `published_orb_authors/` |
+| Fourth | `MTP 4/` | RQ4: noise-aware online learner (NA-ORB) | 4 to 6 | 7 | `published_orb/tune.py`, `published_orb/evaluate.py --experiment dev`, `test`, `authors`, `nsdev`, `nstest`, `nsdose`, `nsexplore`; `published_orb/NAORB.java`, `noise_rates.py`, `noise_diagnostics.py` | `results/published_orb_tuning/`, `published_orb_dev/`, `published_orb_test/`, `published_orb_authors/`, `published_orb_nsdev/`, `published_orb_nstest/`, `published_orb_nsdose/`, `published_orb_nsexplore/` |
 
 | To find | Look in |
 |---|---|
@@ -219,10 +219,20 @@ These run on GitHub Actions, behind the label-consistency gate, with the publish
    - `rq2`: the online settings of Phase 2 → `results/published_orb_rq2/`, tables in
      `results/published_orb_phase2/` (`phase2_tables.py`);
    - `repair`, `dose`: the RQ3 repair and noise-injection experiments;
-   - `dev`: NA-ORB development on the tuning projects;
-   - `test`: the registered test of NA-ORB on the 18 test projects;
-   - `authors`: NA-ORB and ORB on the authors' datasets;
+   - `dev`, `test`: development and registered test of the first version of NA-ORB
+     (log transform and damping, `NAORB` in the code);
+   - `nsdev`: development of the noise-handling part on the tuning projects, against
+     ORB with log inputs (`ORB_L`); the noise rates come from `noise_rates.py`;
+   - `nstest`: the registered test of NA-ORB (`NAORB_S`, noise-scaled label smoothing)
+     on the 18 test projects;
+   - `nsdose`: random and size-dependent injected noise; `nsexplore`: exploratory
+     settings on the tuning projects;
+   - `authors`: the first version and ORB on the authors' datasets;
    - `sens`: sensitivity of the prequential summary.
+
+   `noise_diagnostics.py` (local, a few seconds) gives the analysis of how the noise
+   reaches an online learner. Code names and thesis names of the models are listed in
+   `experiments/published_orb/README.md`.
 
 The job logs of a run (`gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs`) are
 collected into result tables with `python -m experiments.published_orb.evaluate
