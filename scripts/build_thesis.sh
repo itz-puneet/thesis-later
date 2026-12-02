@@ -10,10 +10,15 @@ CSS="scripts/thesis_style.css"
 
 build() {  # build <source.md> <output.pdf> [--toc]
   local src="$1" pdf="$2"; shift 2
-  pandoc "$src" -f markdown -t html5 --standalone --embed-resources "$@" \
+  pandoc "$src" -f markdown -t html5 --standalone --embed-resources --mathml "$@" \
     --resource-path=.:chapters:reports/figures -c "$CSS" -o "$OUT/page.html"
-  google-chrome --headless --disable-gpu --no-sandbox --no-pdf-header-footer \
+  # Chrome puts a socket in $TMPDIR and aborts if that path is long, so it
+  # gets a short temporary directory of its own.
+  local ctmp; ctmp="$(mktemp -d /tmp/chrome.XXXXXX)"
+  TMPDIR="$ctmp" google-chrome --headless --disable-gpu --no-sandbox --no-pdf-header-footer \
+    --user-data-dir="$ctmp/profile" \
     --print-to-pdf="$OUT/page.pdf" "file://$OUT/page.html" 2>/dev/null
+  rm -rf "$ctmp"
   cp "$OUT/page.pdf" "$pdf"
   python3 - "$pdf" <<'PY'
 import re, sys

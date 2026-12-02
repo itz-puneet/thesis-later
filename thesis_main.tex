@@ -1,22 +1,18 @@
 %==============================================================================
-%  Quantifying and Mitigating SZZ-Induced Label Noise in Just-In-Time
-%  Software Defect Prediction under Verification-Latency-Aware Online
-%  Evaluation
+%  Label Noise in Just-In-Time Software Defect Prediction
 %
 %  Puneet Deshwani -- M.Tech Thesis
 %
 %  BUILD
-%    latexmk -pdf thesis_main.tex          (or pdflatex x3 for the ToC/refs)
+%    latexmk -pdf thesis_main.tex          (or pdflatex x3 for the ToC)
 %
-%  SCOPE OF THIS FILE
-%    Abstract and Chapters 1-5 only. Chapters 6-9 exist as markdown in
-%    chapters/ and are listed as commented \input lines at the end; convert
-%    them with scripts/md_to_tex.sh when they are wanted here.
-%
-%  The chapter bodies in tex/ are GENERATED from chapters/*.md. Edit the
-%  markdown and regenerate; do not hand-edit tex/0*.tex or the next
-%  regeneration will discard the change. This file is hand-written and is the
-%  one place to change document-level formatting.
+%  SOURCE
+%    The text of the thesis is maintained in "MTP 2/report/main.tex".
+%    scripts/report_to_chapters.py turns it into chapters/*.md, and
+%    scripts/md_to_tex.sh turns those into the chapter bodies in tex/.
+%    Do not hand-edit chapters/ or tex/; edit the report and regenerate.
+%    This file is hand-written and is the one place to change document-level
+%    formatting.
 %
 %  Engine: written for pdfLaTeX. All Unicode in the source has been mapped to
 %  LaTeX commands during generation, so no fontspec/XeLaTeX is required.
@@ -83,8 +79,7 @@
 %------------------------------------------------------------------ links
 \usepackage[hidelinks,breaklinks=true]{hyperref}
 \hypersetup{
-  pdftitle={Quantifying and Mitigating SZZ-Induced Label Noise in
-            Just-In-Time Software Defect Prediction},
+  pdftitle={Label Noise in Just-In-Time Software Defect Prediction},
   pdfauthor={Puneet Deshwani},
   bookmarksnumbered=true,
 }
@@ -103,10 +98,8 @@
 \begin{titlepage}
 \centering
 \vspace*{2cm}
-{\LARGE\bfseries Quantifying and Mitigating SZZ-Induced\\[0.3em]
- Label Noise in Just-In-Time Software Defect\\[0.3em]
- Prediction under Verification-Latency-Aware\\[0.3em]
- Online Evaluation\par}
+{\LARGE\bfseries Label Noise in Just-In-Time\\[0.3em]
+ Software Defect Prediction\par}
 \vspace{2.5cm}
 {\Large Puneet Deshwani\par}
 \vspace{0.6cm}
@@ -133,9 +126,7 @@
 %---------------------------------------------------------------- contents
 \tableofcontents
 \listoffigures
-% \listoftables is omitted deliberately: the tables are generated from
-% markdown and carry no \caption, so the list would be empty. Add captions in
-% chapters/*.md first if a List of Tables is required by the submission rules.
+\listoftables
 
 \cleardoublepage
 \pagenumbering{arabic}
@@ -145,19 +136,13 @@
 %  Chapters
 %==============================================================================
 \input{tex/01_introduction}
-\input{tex/02_background_related_work}
-\input{tex/03_research_design}
-\input{tex/04_phase1_label_disagreement}
-\input{tex/05_phase2_downstream_impact}
-
-% Remaining chapters, deliberately not included in this file yet.
-% Generate with: ./scripts/md_to_tex.sh   then uncomment.
-% \input{tex/06_phase3_mechanism}
-% \input{tex/07_phase4_noise_aware_orb}
-% \input{tex/08_discussion}
-% \input{tex/09_conclusion}
-
-% \bibliographystyle{IEEEtran}
-% \bibliography{references}
+\input{tex/02_literature_review}
+\input{tex/03_gaps_objectives_questions}
+\input{tex/04_dataset}
+\input{tex/05_methodology}
+\input{tex/06_label_quality_and_impact}
+\input{tex/07_mechanism}
+\input{tex/08_noise_aware_learning}
+\input{tex/09_conclusion}
 
 \end{document}

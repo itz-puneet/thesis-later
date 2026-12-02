@@ -16,7 +16,7 @@ The thesis work runs in four stages. Each stage has a report and slides under `M
 | To find | Look in |
 |---|---|
 | Stage reports and slides | `MTP n/report/`, `MTP n/presentation/` |
-| The full thesis | `chapters/` (edit these), `tex/` and `Thesis_Draft.pdf` (generated), `thesis_main.tex` |
+| The full thesis | `MTP 2/report/main.tex` is the source. `scripts/report_to_chapters.py` turns it into `chapters/`, `scripts/md_to_tex.sh` into `tex/` (for `thesis_main.tex`), and `scripts/build_thesis.sh` into `Thesis_Draft.pdf`. Edit the report, not the generated files |
 | Slide generator and diagrams | `scripts/presentation/` |
 | Models and evaluation | `codebase/` |
 | Experiments and how they run on CI | `experiments/`, `.github/workflows/` |
@@ -63,12 +63,13 @@ pip install -r requirements.txt
 
 Below are all the commands required to run each stage of the thesis pipeline.
 
-### Step 0: ORB Benchmark Replication (Cabral et al., 2019)
-Validates the streaming Oversampling Rate Boosting (ORB) implementation against published benchmarks:
-```bash
-python scripts/replicate_cabral_orb.py
-```
-*Outputs: `results/replication/cabral2019_orb_replication.csv`*
+### Step 0: Published ORB and its reproduction (Cabral et al., 2019)
+The online learner is the authors' archived Java release of ORB (Zenodo V1.1,
+DOI 10.5281/zenodo.2594681), run through the adapter in `experiments/published_orb/`.
+The **Published ORB comparison** workflow (`.github/workflows/published_orb_comparison.yml`)
+downloads the pinned release. With `dataset: paper` it runs the authors' own task and
+evaluator on their ten datasets and compares the G-mean with Table II of the paper.
+Notes on the release and the reproduction: `docs/published_orb_vs_reimplementation.md`.
 
 ---
 
@@ -224,14 +225,26 @@ python scripts/make_figures.py
 
 ---
 
-### Steps for Phases 3 to 6
-These run on GitHub Actions through the workflows in `.github/workflows/`, each behind the label-consistency gate. Phase 6 runs in order:
-```bash
-python -m experiments.run_phase6_improved_orb tune
-python -m experiments.run_phase6_improved_orb test
-python -m experiments.run_phase6_improved_orb ablation
-python -m experiments.phase6_diagnostics
-```
+### Steps for the online learner (RQ2 online settings, RQ3, RQ4)
+These run on GitHub Actions, behind the label-consistency gate, with the published ORB:
+
+1. **Published ORB tuning** (`published_orb_tuning.yml`), `grid1` then `grid2`: the
+   authors' parameter grid on the three tuning projects (`experiments/published_orb/tune.py`).
+   Result: `results/published_orb_tuning/`.
+2. **Published ORB experiments** (`published_orb_experiments.yml`), one experiment per run
+   (`experiments/published_orb/evaluate.py`):
+   - `rq2`: the online settings of Phase 2 → `results/published_orb_rq2/`, tables in
+     `results/published_orb_phase2/` (`phase2_tables.py`);
+   - `repair`, `dose`: the RQ3 repair and noise-injection experiments;
+   - `dev`: NA-ORB development on the tuning projects;
+   - `test`: the registered test of NA-ORB on the 18 test projects;
+   - `authors`: NA-ORB and ORB on the authors' datasets;
+   - `sens`: sensitivity of the prequential summary.
+
+The job logs of a run (`gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs`) are
+collected into result tables with `python -m experiments.published_orb.evaluate
+--experiment <name> --collect <folder of logs> --out <results folder>`. The summary of
+all results is `docs/published_orb_results.md`.
 
 ---
 
@@ -249,8 +262,7 @@ python -m experiments.phase6_diagnostics
   - `config.py`: Global constants, paths, and hyperparameters.
   - `data/loader.py`: Unified dataset loading and schema formatting.
   - `models/baselines.py`: `LApredict` and SMOTE/threshold-tuned `JITLine`.
-  - `online/orb.py`: Oversampling Rate Boosting (ORB) online learner.
-  - `online/noise_aware_orb.py`: Noise-Aware ORB for Phases 4 to 6 (damping, rescue, cap on the oversampling rate, false-positive filter).
+  - `online/orb.py`, `online/noise_aware_orb.py`: an earlier Python re-implementation of ORB and a variant of it. They are not used for the thesis results, which come from the published ORB and NA-ORB in `experiments/published_orb/` (`PublishedORBBridge.java`, `NAORB.java`).
   - `noise/injection.py`: symmetric and asymmetric label-noise injection, `fix_ts` imputation.
   - `evaluation/regimes.py`: Naive $k$-fold, chronological split, and prequential streaming latency.
   - `evaluation/metrics.py`: MCC, G-mean, Prequential Tracker, Wilcoxon & Cliff's $\delta$.

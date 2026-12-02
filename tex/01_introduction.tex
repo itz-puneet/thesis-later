@@ -1,247 +1,220 @@
-\chapter{Chapter 1 --- Introduction}\label{chapter-1-introduction}
+\chapter{Introduction}\label{ch:intro}
 
-\section{1.1 Context}\label{context}
+This chapter gives the background of the work. It introduces
+just-in-time software defect prediction, explains how the training
+labels for this task are obtained, and describes the issues that
+motivated the present study. The problem statement is given at the end
+of the chapter.
 
-Defects are expensive in proportion to how long they survive. A fault
-caught at review costs a developer's attention; the same fault caught in
-production costs an incident, a rollback and the trust of whoever
-depended on the system. This asymmetry motivates \emph{defect
-prediction}: statistical models that direct limited inspection effort
-toward the code most likely to be wrong.
+\section{Background}\label{background}
 
-Classical defect prediction operates at release granularity, predicting
-which files or modules will contain defects. Its practical difficulty is
-one of timing. A prediction about a file, delivered at release, arrives
-long after the change that introduced the problem, and often reaches a
-developer who did not write it.
+Software systems are changed continuously during their lifetime, and
+some of these changes introduce defects. A defect that is found during
+code review can usually be corrected quickly by the developer who wrote
+the code. If the same defect is found after release, it has to be
+reported, reproduced, assigned and fixed, and it may already have
+affected the users of the system. For this reason, software quality
+assurance activities such as code review and testing try to find defects
+as early as possible. These activities need time and people, and in most
+projects it is not possible to review and test every part of the code
+with the same care.
 
-\textbf{Just-in-time software defect prediction (JIT-SDP)} moves the
-unit of prediction from the file to the \emph{commit}. Each change is
-scored as it arrives, so a risky change can be flagged while its author
-still has it in mind. Kamei et al.~(2013) established the modern form of
-the task, defining a set of change-level metrics --- size, diffusion,
-history, and developer experience --- that remain the standard feature
-set, and reporting roughly 68\% accuracy and 64\% recall at predicting
-defect-inducing changes.
+Software defect prediction was proposed to help in this situation. A
+defect prediction model learns from the history of a project which parts
+of the code are likely to be defective, so that the available effort can
+be spent on those parts first~{[}1, 2{]}. Most of the early work
+predicts defects at the level of files, classes or modules, and the
+prediction is generally made for a release of the software. Such models
+are useful for planning, but they have some practical limitations. A
+file that is predicted as defect-prone may be large, so the developer
+still has to find the faulty part. The prediction is made late in the
+development cycle, when the changes that caused the problem are no
+longer fresh in the mind of the developer. It is also not always clear
+who should inspect a file that has been modified by many
+developers~{[}3{]}.
 
-The setting is unusual in three ways that jointly shape everything in
-this thesis. Commits arrive as a \textbf{stream}, so any realistic
-evaluation is temporal. Defect-introducing commits are \textbf{rare} ---
-8.54\% on the corpus studied here --- so the task is severely
-imbalanced. And, critically, \textbf{the label for a commit is not
-available when the commit arrives.} It becomes available only when
-someone finds the defect, traces it to its origin, and fixes it.
+\emph{Just-in-time software defect prediction} (JIT-SDP) addresses these
+limitations by making the prediction for each code change (commit)
+instead of each file. When a developer submits a commit, the model
+estimates whether this commit is likely to introduce a defect. The
+prediction is available immediately, it concerns a small amount of code,
+and it can be assigned to the author of the commit. The idea goes back
+to the work of Mockus and Weiss~{[}4{]} and Kim et al.~{[}5{]}, and the
+formulation that is commonly used today was given by Kamei et
+al.~{[}3{]}. Figure~1.1 shows the general workflow. The past commits of
+a project are described by a set of change metrics and are labelled as
+clean or defect-introducing. A classifier is trained on these commits
+and is then applied to every new commit.
 
-\section{1.2 The ground-truth problem}\label{the-ground-truth-problem}
+\begin{figure}
+\centering
+\includegraphics[width=\linewidth,keepaspectratio]{fig_tikz_workflow.png}
+\label{fig:fig_tikz_workflow}
+\caption{General workflow of just-in-time software defect
+prediction.}\label{fig:workflow}
+\end{figure}
 
-JIT-SDP requires a label for every commit: did this change introduce a
-defect? Almost no project records this directly. What projects record is
-which commits \emph{fixed} defects.
+Three characteristics of this task are important for the present work.
+First, commits arrive one after another in time, so the data form a
+stream and the model is always used on commits that are newer than the
+ones it was trained on. Second, only a small fraction of the commits
+introduce defects. In the dataset used in this work the fraction is
+8.54\%, which means that the data are highly imbalanced. Third, the
+label of a commit is not known when the commit is made. It becomes known
+only later, when the defect is noticed and fixed, and for a clean commit
+it is never confirmed at all.
 
-The gap is bridged by the \textbf{SZZ algorithm} (\'{S}liwerski, Zimmermann
-and Zeller), which works backwards: take a bug-fixing commit, identify
-the lines it modified, and use \texttt{git\ blame} to find which earlier
-commit last touched each of those lines. Those earlier commits are
-labelled defect-introducing.
+\section{Labelling of Commits and the SZZ
+Algorithm}\label{labelling-of-commits-and-the-szz-algorithm}
 
-The inference is only as good as its premise --- that the lines a fix
-modifies are the lines that were wrong. \textbf{That premise fails
-routinely, because bug-fixing commits are tangled.} Developers reformat
-while fixing, rename while fixing, refactor while fixing, update
-comments and tests while fixing. Every such line is blamed by SZZ, and
-every commit that last touched one is labelled as having introduced a
-defect it had nothing to do with.
+To train a JIT-SDP model, every past commit needs a label that says
+whether it introduced a defect. Software repositories do not store this
+information. What can be found in a repository and its issue tracker is
+the set of commits that \emph{fixed} defects, because developers
+normally mention the bug report in the commit message. The commits that
+\emph{introduced} the defects have to be inferred from these bug-fixing
+commits.
 
-The magnitude is now measured rather than suspected. Herbold et
-al.~(2022), using four annotators per line, found that \textbf{between
-17\% and 32\% of all changes within bug-fixing commits actually address
-the underlying problem} --- rising to 66--87\% when only production code
-files are considered. The remainder is tangled. Roughly 11\% of lines
-were hard enough to classify that annotators actively disagreed.
+The standard method for this inference is the SZZ algorithm, proposed by
+\'{S}liwerski, Zimmermann and Zeller~{[}6{]}. The algorithm takes a
+bug-fixing commit and looks at the lines that were deleted or modified
+by it. For each of these lines it uses the annotation facility of the
+version control system (\texttt{git\ blame}) to find the earlier commit
+in which the line was last changed. These earlier commits are labelled
+as defect-introducing. All commits that are never reached in this way
+are treated as clean.
 
-A substantial body of work has proposed refinements --- AG-SZZ, MA-SZZ,
-R-SZZ, L-SZZ, RA-SZZ --- each adding filters intended to remove the
-over-collection. Whether those refinements improve the labels, and at
-what cost, is the subject of Chapter 4.
+Figure~1.2 illustrates the procedure with a small example. Commit
+\(c_2\) adds a faulty line. The fault is corrected later in the
+bug-fixing commit \(c_5\). When SZZ traces the corrected line back, it
+reaches \(c_2\), which is the right answer. However, the developer of
+\(c_5\) has also edited another line that had nothing to do with the
+bug, for example to improve the formatting. This line was last changed
+in \(c_3\), so SZZ labels \(c_3\) as defect-introducing as well,
+although it is clean.
 
-\textbf{The consequence for the field is structural.} Essentially every
-JIT-SDP dataset in use descends from SZZ. Models are trained on SZZ
-labels, evaluated against SZZ labels, and compared with one another on
-SZZ labels. If those labels are systematically wrong, the entire
-measurement apparatus is calibrated against a biased instrument --- and,
-because the evaluation uses the same instrument as the training, the
-bias is invisible from inside.
+\begin{figure}
+\centering
+\includegraphics[width=\linewidth,keepaspectratio]{fig_tikz_szzexample.png}
+\label{fig:fig_tikz_szzexample}
+\caption{Example of how SZZ identifies defect-introducing
+commits and how a change that is unrelated to the fix leads to a wrong
+label.}\label{fig:szzexample}
+\end{figure}
 
-\section{1.3 The realism problem}\label{the-realism-problem}
+A bug-fixing commit that contains such unrelated modifications is called
+a \emph{tangled} commit. Tangled commits are common. Herbold et
+al.~{[}7{]} manually examined a large number of bug-fixing commits and
+found that only 17\% to 32\% of the changed lines in them actually
+contribute to the bug fix. The remaining lines are changes to tests,
+documentation, formatting, refactoring and other modifications. Several
+improved versions of SZZ have been proposed to remove such lines before
+the blame step, and they are reviewed in Chapter~2. It is important to
+note that all of them still \emph{estimate} the label. None of the
+labels used in JIT-SDP studies is directly observed.
 
-A second problem is independent of labels and compounds them.
+\section{Motivation}\label{motivation}
 
-The standard evaluation protocol in the JIT-SDP literature is random
-\emph{k}-fold cross-validation: shuffle the commits, hold out a fold,
-train on the rest. On temporally ordered data this permits a model to
-train on 2020 commits and be tested on 2015 ones. The resulting estimate
-answers a question nobody has: how well would this model do if it could
-see the future?
+The motivation for this work comes from four issues in the way JIT-SDP
+models are currently built and evaluated.
 
-\textbf{Verification latency} is the subtler half. Even under a correct
-chronological split, the assumption that a commit's label is available
-at training time is false. The label exists only once the defect is
-found and fixed, and on this corpus the median delay is 113 days, with
-\textbf{53\% of defect labels arriving after a 90-day decision window.}
+\textbf{Noise in the SZZ labels.} Since the labels are produced by a
+heuristic, some clean commits are labelled as defect-introducing (false
+positives) and some defect-introducing commits are labelled as clean
+(false negatives). A model trained on such labels learns partly from
+wrong examples. Earlier studies have evaluated the accuracy of SZZ on
+small manually checked samples~{[}8, 9{]}, but the amount and the type
+of noise over the complete history of a project, which is what a JIT-SDP
+model is trained on, has received less attention.
 
-This is worse than a delay. A system with a 90-day window does not
-simply wait --- it concludes that an unfixed commit is clean, trains on
-that conclusion, and is corrected months later. \textbf{A learner under
-verification latency is actively trained on labels it will subsequently
-discover were wrong}, and the wrong labels it receives are exactly the
-defect-introducing commits it most needs to learn from.
+\textbf{Evaluation against the same noisy labels.} In nearly all JIT-SDP
+studies the test set is labelled by the same SZZ implementation as the
+training set. A model is therefore rewarded when it predicts what SZZ
+would say, including the cases where SZZ is wrong. The reported
+performance then measures how well the model reproduces the labelling
+heuristic, which is not the same as how well it finds real defects. The
+difference between the two can only be measured if labels from an
+independent source are available for testing.
 
-Cabral and Minku (2019) characterised this setting, showing that the
-class imbalance itself evolves over time under latency, and proposed
-\textbf{Oversampling Rate Boosting (ORB)} --- an online ensemble that
-adjusts its resampling rate when predictions become biased toward one
-class. ORB is the online learner used throughout this thesis, and the
-mechanism it uses to handle imbalance turns out, in Chapter 6, to be the
-mechanism through which label noise does its damage.
+\textbf{Evaluation that ignores time.} Many studies evaluate their
+models with random \(k\)-fold cross-validation. On commit data this
+means that the model may be trained on commits that were made after the
+commits on which it is tested. Such a setting cannot occur in practice,
+and it has been shown for defect prediction in general that it gives
+optimistic results~{[}10, 11{]}.
 
-\section{1.4 Problem statement}\label{problem-statement}
+\textbf{Delay in the arrival of labels.} Even when the commits are split
+by time, it is normally assumed that the label of every training commit
+is known at training time. In reality a defect-introducing commit is
+recognised only when its defect is fixed, which may happen months or
+years later. Cabral et al.~{[}12{]} called this delay \emph{verification
+latency}. During the delay the commit is treated as clean, so a model
+that is updated continuously receives a wrong label first and the
+correct label later. In the dataset used here the median delay is 113
+days, and more than half of the defect labels arrive later than 90 days
+after the commit.
 
-\begin{quote}
-Just-in-time defect prediction is evaluated almost exclusively against
-labels produced by SZZ, using protocols that ignore both commit order
-and verification latency. The field therefore has \textbf{no measurement
-of what SZZ-induced label noise costs a model under realistic deployment
-conditions}, and no way to distinguish a model's ability to find defects
-from its ability to reproduce the heuristic that labelled them.
-\end{quote}
+These four issues are related. The first one is about the quality of the
+training data, and the other three are about the realism of the
+evaluation. A study that wants to know how much the label noise matters
+in practice has to control all of them at the same time.
 
-Four things must be separated to make progress: the noise in the labels;
-the inflation contributed by the evaluation protocol; the
-\emph{mechanism} by which noise damages an online learner; and whether a
-learner can defend itself. This thesis addresses them in that order,
-across six phases. The last two follow up the fourth, and the sixth
-revises its answer.
+\section{Problem Statement}\label{problem-statement}
 
-\section{1.5 Research gap}\label{research-gap}
+JIT-SDP models are trained and evaluated on labels generated by the SZZ
+algorithm, and the evaluation is often carried out without respecting
+the order of commits and the delay with which labels become available.
+As a result, it is not known how much the errors made by SZZ reduce the
+ability of a model to identify real defect-introducing commits when the
+model is used in a realistic setting, and it is not possible to say how
+much of the performance reported in the literature is due to the model
+and how much is due to the way it was evaluated.
 
-Three lines of work approach this territory without closing it.
+The problem addressed in this thesis is therefore to quantify the label
+noise introduced by SZZ and its variants, to measure the effect of this
+noise on JIT-SDP models under an evaluation that respects time order and
+verification latency, and, in the later part of the thesis, to
+understand how the noise affects an online learner and how its effect
+can be reduced.
 
-\textbf{SZZ evaluation research} measures how accurately SZZ variants
-identify defect-introducing commits, including against
-developer-informed oracles. It establishes that the labels are noisy. It
-stops at the labels and does not measure the downstream cost.
+The thesis work is divided into four stages. The first stage consisted
+of the literature survey, the formulation of the objectives and research
+questions, the selection of the dataset and the proposed methodology.
+This report presents all the experimental work carried out after the
+first stage. The quality of the labels produced by six SZZ variants is
+analysed, the effect of these labels on JIT-SDP models is measured, the
+way in which the noise affects an online learner is identified, and a
+noise-aware online learner is developed and evaluated. All four research
+questions are therefore answered in this report.
 
-\textbf{Online JIT-SDP research} addresses class imbalance evolution and
-verification latency, and Cabral and Minku's ORB includes a safety
-mechanism against potentially noisy minority-class examples. This work
-treats noise as a nuisance to be dampened rather than as a measurable
-quantity with a known, asymmetric structure and a known origin.
+\section{Contributions}\label{contributions}
 
-\textbf{Learning with noisy labels} provides loss correction, sample
-selection and confidence-based methods. These are almost entirely batch
-methods developed for symmetric or uniform label noise, and do not
-transfer directly to a stream in which labels arrive late, arrive wrong,
-and are later corrected.
+The main contributions of the work reported here are the following.
 
-\textbf{The gap is the intersection.} No existing work measures the cost
-of \emph{SZZ-origin} noise --- asymmetric, variant-dependent, with known
-flip rates --- under \emph{latency-aware online} evaluation, and no work
-isolates which of SZZ's two error types an online learner actually
-cannot survive. This thesis occupies that intersection, and its central
-methodological device is the one that makes the intersection measurable:
-\textbf{holding out an independently constructed reference label set so
-that a model trained on SZZ can be scored against something other than
-SZZ.}
-
-\section{1.6 Research questions}\label{research-questions}
-
-\textbf{RQ1.} How much do SZZ variants disagree with one another and
-with an independently constructed reference, and what is the direction
-of each variant's labelling bias? \emph{(Chapter 4)}
-
-\textbf{RQ2.} How does the choice of SZZ label source shift measured
-JIT-SDP performance across naive, chronological, and
-prequential-with-latency evaluation regimes? \emph{(Chapter 5)}
-
-\textbf{RQ3.} Through what mechanism does label noise degrade an online
-learner --- specifically, how does ORB's oversampling response behave
-under symmetric versus SZZ-calibrated asymmetric noise as the dose
-increases? \emph{(Chapter 6)}
-
-\textbf{RQ4.} Can an online learner recover performance lost to
-SZZ-origin noise without access to clean labels, and without sacrificing
-performance when the labels are clean? \emph{(Chapter 7, Phases 4 to 6)}
-
-\section{1.7 Contributions}\label{contributions}
-
-\textbf{A class-conditional characterisation of SZZ noise.} Six variants
-scored over an identical 27,319-commit denominator: a precision ceiling
-of 27.2\%, bifurcated bias (\ensuremath{\rho}\ensuremath{_0} 0.067--0.263, \ensuremath{\rho}\ensuremath{_1} 0.359--0.733), and
-inter-variant agreement of \ensuremath{\kappa} up to 0.933 against reference agreement of
-\ensuremath{\kappa} 0.158--0.202. \textbf{Variants share failure modes, so their mutual
-agreement is not evidence of correctness.} The flip-rate pairs are
-released as a calibration artefact.
-
-\textbf{A separation of protocol inflation from label effects.} Random
-\emph{k}-fold inflates a high-capacity model by +0.137 MCC (21 of 21
-projects); self-scoring inflates it by a further +0.230. The two
-protocol effects together are roughly nine times the label-source
-effect, and the inflation scales with model capacity.
-
-\textbf{A controlled identification of which SZZ error costs an online
-learner, and why.} Repairing false positives recovers +0.040 MCC;
-restoring false negatives is \emph{equivalent to no repair}. An
-error-matched control establishes this as a volume effect rather than a
-per-label one, and the mechanism is measured: the learner's oversampling
-rate is a near-perfect inverse of delivered defect-label supply.
-
-\textbf{A pre-registered negative result with a diagnosis.} A train-time
-false-positive filter is adoptable but not demonstrably effective, and
-the gap between the oracle-assisted repair and its deployable
-approximation quantifies the price of not knowing which labels are
-wrong.
-
-\textbf{An improved online learner.} A second pre-registration shows
-that damping beats the baseline and the filter on injected noise, where
-plain online bagging does equally well; on real SZZ labels removing the
-boost has no significant effect. A further model combining damping,
-rescue and a cap on the oversampling rate, tuned on held-out projects,
-beats ORB by +0.038 MCC pooled over the six variants (17 of 18 projects)
-and on each variant. Much of the gain also appears on clean labels, and
-the test projects had been seen in the earlier phases.
-
-\textbf{A reproducible pipeline with an integrity gate.} The full study
-runs on a continuous-integration runner from two small committed files,
-behind an assertion that recomputes the training data's confusion matrix
-and refuses to spend compute if it disagrees with the reported noise
-rates.
-
-\section{1.8 Thesis organisation}\label{thesis-organisation}
-
-\textbf{Chapter 2} surveys JIT-SDP, SZZ and its variants, evaluation
-methodology, online learning under latency, and learning with noisy
-labels, and positions this work against each.
-
-\textbf{Chapter 3} states the research design: the phase pipeline, the
-corpus and its reference labels, the SZZ toolchain, the metrics and
-statistical protocol, and the validity framework --- stated in advance
-rather than assembled afterwards.
-
-\textbf{Chapters 4 to 7} report the six phases against four research
-questions; Chapter 7 carries Phases 4 to 6, which address RQ4 jointly.
-
-\textbf{Chapter 8} synthesises the four results into a single account
-and gives the full treatment of validity threats.
-
-\textbf{Chapter 9} concludes.
-
-\textbf{A note on how the results chapters are written.} Several
-findings in this thesis contradict claims made earlier in the same
-project --- the starvation hypothesis Phase 4 was designed around, a
-decomposition of the latency effect, a conclusion about whether latency
-masks label quality, and a mechanism attributed to confidence damping
-that its own registered test refuted. In each case the superseded claim
-is \textbf{stated, together with the design error or control that
-overturned it}, rather than removed. The corrections are part of the
-evidence: they show which conclusions survived contact with a control
-and which did not.
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  A measurement of the label noise of six SZZ variants over the complete
+  histories of 21 projects, against reference labels that do not come
+  from SZZ. The false positive and false negative rates are reported
+  separately for each variant (Chapter~6).
+\item
+  A common experimental design that separates the effect of the label
+  noise from the effect of the evaluation procedure, with 16,380
+  evaluation runs. It shows how much random cross-validation and scoring
+  against the training labels raise the measured performance, and how
+  much SZZ labels cost an online learner under verification latency
+  (Chapter~6).
+\item
+  An explanation of how the noise acts on an online learner, obtained by
+  correcting one type of error at a time and by injecting noise at
+  controlled levels. The learner weights defect labels by their number
+  and not by their correctness, and for the published ORB the loss of
+  genuine defect labels is the costly error (Chapter~7).
+\item
+  A noise-aware online learner, NA-ORB, built on the published ORB,
+  which is better than ORB on the labels of all six SZZ variants in both
+  MCC and G-mean in a test whose hypotheses were fixed in advance, and
+  which is also better on clean labels and on the datasets of ORB's
+  authors (Chapter~8).
+\end{enumerate}

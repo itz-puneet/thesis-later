@@ -1,43 +1,28 @@
-\begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\addtocounter{table}{-1}
+\begin{longtable}[]{@{}ll@{}}
 \toprule\noalign{}
+Abbreviation & Meaning \\
+\midrule\noalign{}
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-\textbf{AUC} & Area under the ROC curve \\
-\textbf{CI} & Confidence interval \\
-\textbf{CL} & Confident Learning \\
-\textbf{FN / FP / TN / TP} & False negative / false positive / true
-negative / true positive \\
-\textbf{HL} & Hodges--Lehmann estimator \\
-\textbf{JIT-SDP} & Just-in-time software defect prediction \\
-\textbf{MCC} & Matthews correlation coefficient \\
-\textbf{ND} & Non-degradation (Phase 4 acceptance gate) \\
-\textbf{OOB} & Oversampling Online Bagging \\
-\textbf{ORB} & Oversampling Rate Boosting \\
-\textbf{SZZ} & \'{S}liwerski--Zimmermann--Zeller algorithm (variants: B-,
-AG-, MA-, R-, L-, RA-) \\
-\textbf{TOST} & Two one-sided tests (equivalence testing) \\
-\textbf{\ensuremath{\rho}\ensuremath{_0} / \ensuremath{\rho}\ensuremath{_1}} & Class-conditional false-alarm rate / miss rate \\
-\textbf{\ensuremath{\lambda}} & Poisson oversampling rate in online bagging \\
-\textbf{W} & Verification-latency decision window (90 days) \\
+AG-SZZ & Annotation Graph SZZ \\
+AUC & Area Under the ROC Curve \\
+B-SZZ & Basic SZZ (the original algorithm) \\
+CI & Confidence Interval \\
+FN, FP & False Negative, False Positive \\
+HL & Hodges--Lehmann estimate \\
+JIT-SDP & Just-In-Time Software Defect Prediction \\
+L-SZZ & Largest SZZ \\
+MA-SZZ & Meta-change Aware SZZ \\
+MCC & Matthews Correlation Coefficient \\
+NA-ORB & Noise-Aware ORB (the model proposed in this work) \\
+OOB & Oversampling Online Bagging \\
+ORB & Oversampling Rate Boosting \\
+R-SZZ & Recent SZZ \\
+RA-SZZ & Refactoring Aware SZZ \\
+SMOTE & Synthetic Minority Oversampling Technique \\
+SZZ & \'{S}liwerski--Zimmermann--Zeller algorithm \\
+TN, TP & True Negative, True Positive \\
+TOST & Two One-Sided Tests (test of equivalence) \\
 \end{longtable}
-
-\subsection{A note on corrections}\label{a-note-on-corrections}
-
-Several findings in this thesis contradict claims made earlier in the
-same project: the false-negative starvation hypothesis Phase 4 was
-originally designed around, a decomposition of the verification-latency
-effect, a conclusion about whether latency masks label quality, and the
-mechanism attributed to confidence damping --- refuted by its own
-registered test. In each case the superseded claim is stated together
-with the design error or the control that overturned it, rather than
-removed.
-
-This is deliberate. The corrections are part of the evidence --- they
-record which conclusions survived contact with a control and which did
-not, and in three of the four cases the control that overturned the
-claim had been built for a different purpose. A caveat is not a control,
-and most of the substantive revisions in this work exist because that
-distinction was eventually enforced.

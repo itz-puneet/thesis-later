@@ -1,59 +1,183 @@
-# Chapter 9 — Conclusion and Future Work
+# Chapter 9: Conclusion and Future Work {#ch:conclusion}
 
-## 9.1 What this thesis set out to do
+This chapter concludes the report. It summarises the work and its conclusions, discusses the threats to the validity of the results and describes the work that remains.
 
-The thesis began with a question about cost: how much does SZZ label noise cost a just-in-time defect prediction model? The question presumes that the cost is the interesting quantity, and that measuring it would tell the field how much to invest in better labels.
+## 9.1 Conclusions
 
-The phases answered that question — under realistic streaming evaluation, training on SZZ rather than the reference costs between 0.034 and 0.064 MCC against a deployable baseline near 0.097 — and in answering it exposed a larger one. **Most of what the field reports is not capability but measurement artefact**, and the artefact is created by the same labelling weakness the thesis set out to quantify.
+The thesis deals with the effect of the label noise introduced by the SZZ algorithm on just-in-time software defect prediction. Four studies were carried out on the JIT-Defects4J dataset, which contains 27,319 commits from 21 Apache Java projects and provides reference labels derived from manually validated bug-fixing lines.
 
-## 9.2 Contributions
+In the first study, the labels of six SZZ variants were generated for all projects and compared with the reference labels. The comparison showed that the labels of all variants differ considerably from the reference labels. The precision of the variants is between 18.3% and 27.2%, and their recall is between 26.7% and 64.1%. The errors are of two types whose proportions depend on the variant. The original algorithm, B-SZZ, flags many clean commits, whereas the variants that keep only one candidate commit, L-SZZ and R-SZZ, miss about 70% of the defect-introducing commits. The refined variants reduce the false positives of B-SZZ, but a considerable part of their false negatives is caused by their own filtering rules. The variants agree with each other much more than with the reference labels, which shows that agreement between SZZ variants is not a sign of correct labels.
 
-**A characterisation of SZZ noise as a class-conditional channel.** Six variants scored over an identical 27,319-commit denominator, with a precision ceiling of 27.2%, bifurcated bias (ρ₀ 0.067–0.263, ρ₁ 0.359–0.733), and inter-variant agreement up to κ 0.933 against reference agreement of κ 0.158–0.202. **Variants share failure modes; their agreement is not evidence of correctness.** The flip-rate pairs are released as a calibration artefact for downstream noise modelling.
+In the second study, three prediction models were trained on the reference labels and on the labels of each variant and were evaluated in four settings. Random $k$-fold cross-validation overestimates the performance compared with a chronological split, by 0.137 MCC for the random forest model, and scoring a model against its own SZZ training labels overestimates it further, by up to 0.230 MCC. When the online learner ORB, in the implementation published by its authors, is evaluated on the commit stream with verification latency and is scored against the reference labels, training on the labels of AG-SZZ, MA-SZZ, R-SZZ or RA-SZZ costs 0.054 to 0.062 MCC, compared with an MCC of 0.069 for the model trained on the reference labels. The loss with L-SZZ is smaller, and with B-SZZ there is none.
 
-**A quantification of evaluation-protocol inflation, separated from label effects.** Random *k*-fold inflates a high-capacity model by +0.137 MCC (21/21 projects); scoring against the training labels inflates it by a further +0.230. **The protocol effects are roughly nine times the label-source effect**, and the inflation scales with model capacity, so it flatters exactly the models the field most promotes. The inflation ladder — 0.4129 under the field's standard configuration, 0.0970 under a defensible one — is the thesis's single most consequential number.
+In the third study, the cause was examined by changing the labels of ORB in a controlled way. ORB weights each defect label according to how many such labels it receives and how often it predicts the defect class, not according to whether the label is correct, so it compensates for scarce defect labels. For this learner, the loss of genuine defect labels is the costly error: per flipped label, noise consisting mainly of false negatives reduces the MCC four to six times as fast as noise consisting mainly of false positives. Removing all false positives of B-SZZ with the help of the reference labels does not raise the MCC and lowers the G-mean, and restoring its false negatives has no effect. Verification latency lowers the performance and makes the learner less sensitive to the quality of its labels.
 
-**A controlled identification of which SZZ error costs an online learner, with its mechanism.** Repairing false positives recovers +0.040 MCC; restoring false negatives is *equivalent to no repair* (TOST *p* = 0.0008) under three delivery regimes. An error-matched control establishes that this is a **volume** effect, not a per-label one. The mechanism is measured rather than inferred: the learner's oversampling rate is a near-perfect inverse of delivered defect-label supply (ρ = −1.000), so **the machinery that corrects class imbalance is the machinery that magnifies wrong labels**.
+In the fourth study, a noise-aware version of the published ORB, NA-ORB, was developed. It gives the learner log-transformed change metrics and lowers the training weight of labels that the model supports less than usual. ORB was first tuned to this data with its authors' own grid search. In a test whose hypotheses were fixed before it was run, NA-ORB was better than the tuned ORB on SZZ labels in both MCC (0.087 against 0.028, 17 of 18 projects) and G-mean (0.479 against 0.419, 16 of 18 projects), for every SZZ variant, and it was also better on the reference labels. It was also better than ORB on the ten datasets of ORB's authors. Most of its gain comes from the log transform, which helps on clean labels too; the damping adds a smaller gain that acts on wrong defect labels. NA-ORB reduces the cost of the label noise from 0.052 to 0.037 MCC.
 
-**A pre-registered negative result, with the reason it failed.** A train-time false-positive filter is adoptable but not demonstrably effective: the non-degradation gate passes, no confirmatory test survives correction. The gap between the oracle-assisted repair (+0.040) and the deployable approximation (+0.017) is **the price of not knowing which labels are wrong** — a confidence signal cannot separate "this label is wrong" from "I have not learned this yet", and defect labels are too scarce under latency for that confusion to be cheap.
+Taken together, the results show that the performance values obtained with the common experimental procedure are much higher than the values obtained under realistic conditions, and that the larger part of this difference is due to the evaluation procedure. The label noise nevertheless costs most of the performance that the online learner can achieve for four of the six variants. For this learner the costly part of the noise is the loss of genuine defect labels rather than the wrong ones. A learner that makes better use of the labels and lowers the influence of doubtful ones performs better on noisy labels, although better labels still give a better model.
 
-**A second pre-registration that confirmed an effect and refuted its explanation on injected noise.** Phase 5 registered confidence damping and tested it on the noise-injection grid. Damping beat both the baseline and the filter, and a control showed that plain online bagging, which has no boost, does equally well there and beats the boosted learner in **18 of 18 projects**. On real SZZ labels the same contrasts differ: removing the boost has no significant effect, and damping beats online bagging on B-SZZ. Results on injected noise therefore do not transfer directly to real SZZ noise.
+All four research questions have thus been answered, and the three objectives of Chapter 3 have been achieved. Table 9.1 summarises the answers.
 
-**An improved online learner, tuned on held-out projects and then tested.** Phase 6 combines confidence damping, rescue and a cap on the oversampling rate. It beats ORB by +0.038 MCC pooled over the six SZZ variants (17 of 18 projects, Holm 0.0001) and on each variant, beats damping (+0.020) and online bagging (+0.037), and is non-inferior on reference labels. An exploratory ablation attributes the gain mainly to damping and rescue. The model also gains on clean labels, so much of the gain is not specific to noise; it remains weak in absolute terms, with a precision of about 0.12; and its test projects had been seen in the earlier phases.
+::: {#tab:answers}
+|  | Answer |
+|:-------|:------------------------------------------------------------------------|
+| RQ1 | The labels of all six variants differ strongly from the reference labels (precision 0.18 to 0.27, recall 0.27 to 0.64). The noise is class-conditional and depends on the variant, and the variants agree with each other far more than with the reference. |
+| RQ2 | Random cross-validation and scoring against the training labels raise the measured MCC by 0.137 and by up to 0.230. Under a realistic online evaluation, four SZZ variants cost ORB 0.054 to 0.062 MCC, against 0.069 with the reference labels; B-SZZ costs nothing. |
+| RQ3 | ORB weights defect labels by their number and its recent predictions, not by their correctness. For this learner the loss of genuine defect labels is the costly error; removing B-SZZ's false positives does not help. Verification latency reduces the sensitivity to label quality. |
+| RQ4 | Yes, on the projects studied. NA-ORB is better than the tuned published ORB on SZZ labels in both MCC (0.087 against 0.028) and G-mean (0.479 against 0.419), and also on clean labels and on the authors' datasets. Most of its gain is not specific to noise, and it has not been tested on new projects with reference labels. |
 
-**A reproducibility apparatus.** The full pipeline runs on a continuous-integration runner from two small committed files, gated by an assertion that recomputes the training data's confusion matrix and refuses to spend compute if it disagrees with the reported noise rates. The gate exists because the study encountered exactly the label-provenance failure it was written to study.
+: Table 9.1: Summary of the answers to the research questions.
+:::
 
-## 9.3 Limitations
+## 9.2 Threats to Validity {#sec:threats}
 
-The reference is `git blame` seeded with verified fix lines, not ground truth, so all measured noise is a **lower bound** and every comparison isolates tangling rather than total labelling error. The reference condition's label *timing* is SZZ-derived, which is the study's most serious construct threat and is not bounded by any analysis performed here. The corpus is one benchmark family of 21 Apache Java repositories and excludes deletion-introduced defects by construction. At *n* = 21, effects below roughly 0.04 MCC are unresolvable, which leaves the latency decomposition unresolved rather than null. The mechanism identified in Phase 3 is specific to learners whose oversampling responds to observed class rate. The Phase 6 model was tested on projects that had been seen earlier, because no unseen project with reference labels is available.
+### 9.2.1 Construct validity
 
-## 9.4 Future work
+The most important threat concerns the reference labels. They were obtained by applying blame to manually validated bug-fixing lines and are not a manual judgement about each commit. Errors of the blame step are shared by the reference labels and the SZZ labels and are not detected. The measured noise is therefore a lower bound. In addition, the set of bug-fixing commits given to the SZZ variants was taken from the FIX metric of the dataset and may not be identical to the set from which the reference labels were derived. A part of the disagreement between SZZ and the reference, in particular a part of the false negatives of B-SZZ, may be due to this difference and not to the algorithm.
 
-**Validate against a non-blame reference.** The lower-bound claim is currently an argument, not a measurement. A developer-informed oracle — one in which the *developer* named the defect-introducing commit in the commit message, with no blame step in the chain — would test it directly. Such datasets exist but contain only fix-to-inducing links and no clean commits, so they cannot train a model; they can, however, validate Phase 1 against a reference that does not share SZZ's failure mode. **A caution for anyone attempting this:** precision figures reported against such oracles are conditional on fixes already known to have an inducing commit, whereas this thesis scores over an entire project history. The two are not comparable without reconciling the denominator, and the difference is large enough to look like a contradiction.
+A second threat concerns the arrival times of the labels. The dataset does not provide the link between a defect-introducing commit and its fix, so the arrival times of the reference labels were taken from the SZZ mappings. For 32.2% of the reference defect-introducing commits no arrival time is available. The check with imputed arrival times (Section 6.2.4) did not change the conclusions, but the arrival times that are available may themselves contain errors. All results of the prequential setting are affected by this.
 
-**Test the Phase 6 model on unseen projects.** This is the most important next step. It needs projects with reference labels that were not used here, or line-level validation of a new sample.
+A third point is the summary of the prequential measures. Neither the terminal nor the time-averaged value is an established standard for MCC. Both were reported, and the conclusions were checked for different fading factors. The check on the datasets of Cabral et al. uses their SZZ labels for scoring, because no reference labels exist for them, so it measures agreement with SZZ and not with the true defects.
 
-**Resolve the rescue anomaly.** Rescue helps although about seven in eight rescued commits are clean according to the reference, while restoring genuinely missing defects does nothing. A supply-based account was tested and failed (ρ = +0.357, *p* = 0.385). A candidate that has not been tested is that rescue raises the observed positive rate and so lowers the oversampling applied to all positive labels. This can be tested directly by holding that rate fixed while rescue is active.
+### 9.2.2 Internal validity
 
-**Explain why injected and real noise differ.** Removing the boost helps under injected noise and has no significant effect on real SZZ labels, where damping keeps a significant advantage on B-SZZ. The cheapest experiment is a factorial of boost on or off crossed with clean, randomly flipped and real labels, at matched error rates.
+The batch models are implementations configured for this work. The random forest model follows the design of JITLine but uses only the change metrics. ORB is the compiled release of its authors, run unchanged through an adapter that delivers the labels; the adapter bypasses only the release's own waiting queue, so that a label is not delayed twice. Run with its authors' own evaluation program and settings on their datasets, the release gives G-mean values about 0.02 below those reported in their paper on nine of ten datasets, with the same ordering of the datasets; the cause could not be established from the published material. NA-ORB is a subclass of the release that gives exactly the release's predictions when its parts are switched off, which was checked on every stream.
 
-**Explain why damping fails where the positive stream is entirely wrong.** Phase 5's registered mechanism test was refuted in the opposite direction: damping helps *least* under false-negative-heavy noise at high dose, where every surviving positive label is false. Two explanations are offered — no discriminative signal when nothing is correct, and a lower performance ceiling — and neither was tested.
+The hyperparameters of the batch models were not tuned for each label source. The settings of ORB (tuned) and of NA-ORB were chosen on three projects that were not used for reporting. To reduce the risk of errors in the data processing, the consistency of the labels used for training with the labels analysed in the first study is checked automatically before the experiments are run.
 
-**Effort-aware evaluation.** JIT-SDP is deployed as an inspection-prioritisation aid, so recall at a fixed inspection budget is closer to the practitioner's objective than MCC. Whether the inflation ladder has the same shape under effort-aware metrics is unknown and directly testable from the committed predictions.
+### 9.2.3 External validity
 
-**Cross-project and cross-language streams.** Every conclusion here is within-project and within-language. Whether the amplification mechanism survives a transfer setting, where the positive rate and the feature distribution both shift, is untested.
+The study uses 21 projects that are all written in Java and belong to the Apache Software Foundation, sixteen of them to the Apache Commons family. The results may not hold for projects in other languages, for industrial projects or for much larger projects. The restriction to this dataset is due to the need for reference labels at the level of commits, which are not available for other JIT-SDP datasets. The dataset excludes changes that only delete code, so defects introduced in this way are not covered. Only the fourteen change metrics were used as features.
 
-**Latency-aware label acquisition.** If false-positive volume is what costs the learner and 53% of defect labels arrive too late to help, the highest-value intervention may be neither a better labeller nor a better learner but a *faster* one — reducing the interval between defect introduction and label availability. Nothing in this thesis tests that, and it follows more directly from the results than any method it did test.
+The mechanism identified in Chapter 7 concerns learners whose training weights depend on the class proportions and their recent predictions. NA-ORB was tested on projects that had been used earlier in this work, although its settings were selected elsewhere; its performance on new projects with reference labels is not known.
 
-## 9.5 Closing
+### 9.2.4 Conclusion validity
 
-The thesis asked how much SZZ label noise costs a defect prediction model. The answer turned out to be less interesting than a question it exposed along the way: **how much of what the field reports is measurement artefact rather than capability?**
+The statistical unit is the project, and there are 21 projects, or 18 in Chapter 8. Differences below about 0.03 MCC cannot be detected reliably with this number. Non-significant results in this report should therefore not be read as evidence that there is no effect, except where a test of equivalence was made.
 
-On this corpus, most of it. A number that reads as 0.41 under the field's standard protocol is 0.10 once the model is scored against something other than the heuristic that trained it and evaluated in an order that time permits. That gap — roughly four-fifths of the reported signal — is quantified here, bounded by confidence intervals, corrected for multiple comparisons, stable across every analytical choice tested, and reproducible from a single commit hash.
+The analyses of Chapters 6 and 7 were exploratory. The comparisons and their grouping into families were decided while the results were examined. To account for this, the correction for multiple comparisons was applied over all tests of each study, and the main conclusions rest on the results that remain significant after this correction. The tests of NA-ORB were fixed before they were run, and the analyses decided afterwards are reported as exploratory. All means are unweighted over the projects, which differ in size. The check without the small projects showed that the main results of Chapter 6 do not depend on them.
 
-The later phases asked the obvious follow-up, *so fix it*. The damage on real SZZ labels comes mainly from the volume of false positives, not from the defects SZZ misses. A learner cannot act on that directly, because it cannot tell a wrong label from an unlearned pattern, and a filter built to do so was not demonstrated to work.
+## 9.3 Future Work {#sec:future}
 
-It turned out that the learner does not have to tell them apart. A model that reduces the amplification of doubtful labels and adds low-weight positives from its own confident predictions beats ORB on all six variants, and also beats damping and online bagging. It does this without identifying the wrong labels, for reasons that are only partly understood, and it improves on clean labels as well. It is still weak in absolute terms, and it has yet to be tested on projects unseen by this work.
+The four research questions have been answered on the projects of JIT-Defects4J. The following work remains.
 
-So the thesis ends with two instructions. **Measure honestly first**, since that is where most of the reported signal goes. **Then improve both the labels and the way the learner uses them**: under this model reference labels are still better than any SZZ source, and on B-SZZ labels the choice of learner matters about as much as moving ORB to reference labels.
+**Evaluation on new projects.** NA-ORB has been tested with reference labels only on projects that were used earlier in this work. It should be tested on further projects with reference labels at the level of commits, if such labels can be obtained, with the registered tests repeated without any change to the model.
 
-That the thesis arrived there by refuting two of its own registered hypotheses, rather than by confirming a design it set out with, is not incidental to the result. It is how the result was found.
+**Separating the noise-specific gain.** Most of NA-ORB's gain comes from the log transform. Other ways of acting on doubtful labels could be studied on top of it, in particular ways of supplying the learner with defect labels that SZZ misses, since missing labels are the costly error for this learner.
+
+**The gap to the published results.** The release of ORB gives values slightly below those in its paper. The cause could be clarified with the authors.
+
+**Further directions.** The analysis could be repeated with effort-aware performance measures, which take the cost of inspecting a commit into account, and with other online learners. The label quality analysis could be extended to other projects if suitable reference labels become available.
+
+The remaining stages of the thesis will be used for this work and for writing the thesis.
+
+
+# References
+
+[1] T. Hall, S. Beecham, D. Bowes, D. Gray, and S. Counsell, "A systematic literature review on fault prediction performance in software engineering," *IEEE Transactions on Software Engineering*, vol. 38, no. 6, pp. 1276--1304, 2012.
+
+[2] S. S. Rathore and S. Kumar, "A study on software fault prediction techniques," *Artificial Intelligence Review*, vol. 51, no. 2, pp. 255--327, 2019.
+
+[3] Y. Kamei, E. Shihab, B. Adams, A. E. Hassan, A. Mockus, A. Sinha, and N. Ubayashi, "A large-scale empirical study of just-in-time quality assurance," *IEEE Transactions on Software Engineering*, vol. 39, no. 6, pp. 757--773, 2013.
+
+[4] A. Mockus and D. M. Weiss, "Predicting risk of software changes," *Bell Labs Technical Journal*, vol. 5, no. 2, pp. 169--180, 2000.
+
+[5] S. Kim, E. J. Whitehead, Jr., and Y. Zhang, "Classifying software changes: Clean or buggy?" *IEEE Transactions on Software Engineering*, vol. 34, no. 2, pp. 181--196, 2008.
+
+[6] J. Śliwerski, T. Zimmermann, and A. Zeller, "When do changes induce fixes?" in *Proceedings of the International Workshop on Mining Software Repositories (MSR)*, 2005, pp. 1--5.
+
+[7] S. Herbold, A. Trautsch, B. Ledel, *et al.*, "A fine-grained data set and analysis of tangling in bug fixing commits," *Empirical Software Engineering*, vol. 27, no. 6, article 125, 2022.
+
+[8] D. A. da Costa, S. McIntosh, W. Shang, U. Kulesza, R. Coelho, and A. E. Hassan, "A framework for evaluating the results of the SZZ approach for identifying bug-introducing changes," *IEEE Transactions on Software Engineering*, vol. 43, no. 7, pp. 641--657, 2017.
+
+[9] G. Rosa, L. Pascarella, S. Scalabrino, R. Tufano, G. Bavota, M. Lanza, and R. Oliveto, "Evaluating SZZ implementations through a developer-informed oracle," in *Proceedings of the 43rd IEEE/ACM International Conference on Software Engineering (ICSE)*, 2021.
+
+[10] D. Falessi, J. Huang, L. Narayana, J. F. Thai, and B. Turhan, "On the need of preserving order of data when validating within-project defect classifiers," *Empirical Software Engineering*, vol. 25, pp. 4805--4830, 2020.
+
+[11] M. Tan, L. Tan, S. Dara, and C. Mayeux, "Online defect prediction for imbalanced data," in *Proceedings of the 37th International Conference on Software Engineering (ICSE)*, vol. 2, 2015, pp. 99--108.
+
+[12] G. G. Cabral, L. L. Minku, E. Shihab, and S. Mujahid, "Class imbalance evolution and verification latency in just-in-time software defect prediction," in *Proceedings of the 41st International Conference on Software Engineering (ICSE)*, 2019, pp. 666--676.
+
+[13] Y. Zhao, K. Damevski, and H. Chen, "A systematic survey of just-in-time software defect prediction," *ACM Computing Surveys*, vol. 55, no. 10, pp. 1--35, 2023.
+
+[14] S. McIntosh and Y. Kamei, "Are fix-inducing changes a moving target? A longitudinal case study of just-in-time defect prediction," *IEEE Transactions on Software Engineering*, vol. 44, no. 5, pp. 412--428, 2018.
+
+[15] T. Hoang, H. K. Dam, Y. Kamei, D. Lo, and N. Ubayashi, "DeepJIT: An end-to-end deep learning framework for just-in-time defect prediction," in *Proceedings of the 16th International Conference on Mining Software Repositories (MSR)*, 2019.
+
+[16] T. Hoang, H. J. Kang, D. Lo, and J. Lawall, "CC2Vec: Distributed representations of code changes," in *Proceedings of the 42nd International Conference on Software Engineering (ICSE)*, 2020.
+
+[17] Z. Zeng, Y. Zhang, H. Zhang, and L. Zhang, "Deep just-in-time defect prediction: How far are we?" in *Proceedings of the 30th ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)*, 2021.
+
+[18] C. Pornprasit and C. Tantithamthavorn, "JITLine: A simpler, better, faster, finer-grained just-in-time defect prediction," in *Proceedings of the 18th International Conference on Mining Software Repositories (MSR)*, 2021, pp. 369--379.
+
+[19] Y. Yang, Y. Zhou, J. Liu, Y. Zhao, H. Lu, L. Xu, B. Xu, and H. Leung, "Effort-aware just-in-time defect prediction: Simple unsupervised models could be better than supervised models," in *Proceedings of the 24th ACM SIGSOFT International Symposium on Foundations of Software Engineering (FSE)*, 2016, pp. 157--168.
+
+[20] G. Rodrı́guez-Pérez, G. Robles, A. Serebrenik, A. Zaidman, D. M. Germán, and J. M. González-Barahona, "How bugs are born: A model to identify how bugs are introduced in software components," *Empirical Software Engineering*, vol. 25, pp. 1294--1340, 2020.
+
+[21] S. Kim, T. Zimmermann, K. Pan, and E. J. Whitehead, Jr., "Automatic identification of bug-introducing changes," in *Proceedings of the 21st IEEE/ACM International Conference on Automated Software Engineering (ASE)*, 2006, pp. 81--90.
+
+[22] S. Davies, M. Roper, and M. Wood, "Comparing text-based and dependence-based approaches for determining the origins of bugs," *Journal of Software: Evolution and Process*, vol. 26, no. 1, pp. 107--139, 2014.
+
+[23] E. C. Neto, D. A. da Costa, and U. Kulesza, "The impact of refactoring changes on the SZZ algorithm: An empirical study," in *Proceedings of the 25th IEEE International Conference on Software Analysis, Evolution and Reengineering (SANER)*, 2018, pp. 380--390.
+
+[24] G. Rodrı́guez-Pérez, G. Robles, and J. M. González-Barahona, "Reproducibility and credibility in empirical software engineering: A case study based on a systematic literature review of the use of the SZZ algorithm," *Information and Software Technology*, vol. 99, pp. 164--176, 2018.
+
+[25] G. Rosa, L. Pascarella, S. Scalabrino, R. Tufano, G. Bavota, M. Lanza, and R. Oliveto, "A comprehensive evaluation of SZZ variants through a developer-informed oracle," *Journal of Systems and Software*, vol. 202, article 111729, 2023.
+
+[26] K. Herzig and A. Zeller, "The impact of tangled code changes," in *Proceedings of the 10th Working Conference on Mining Software Repositories (MSR)*, 2013, pp. 121--130.
+
+[27] S. Kim, H. Zhang, R. Wu, and L. Gong, "Dealing with noise in defect prediction," in *Proceedings of the 33rd International Conference on Software Engineering (ICSE)*, 2011, pp. 481--490.
+
+[28] C. Tantithamthavorn, S. McIntosh, A. E. Hassan, A. Ihara, and K. Matsumoto, "The impact of mislabelling on the performance and interpretation of defect prediction models," in *Proceedings of the 37th International Conference on Software Engineering (ICSE)*, 2015, pp. 812--823.
+
+[29] Y. Fan, X. Xia, D. A. da Costa, D. Lo, A. E. Hassan, and S. Li, "The impact of changes mislabeled by SZZ on just-in-time defect prediction," *IEEE Transactions on Software Engineering*, vol. 47, no. 8, pp. 1559--1586, 2021.
+
+[30] J. Gama, R. Sebastião, and P. P. Rodrigues, "On evaluating stream learning algorithms," *Machine Learning*, vol. 90, no. 3, pp. 317--346, 2013.
+
+[31] G. G. Cabral and L. L. Minku, "Towards reliable online just-in-time software defect prediction," *IEEE Transactions on Software Engineering*, vol. 49, no. 3, pp. 1342--1358, 2023.
+
+[32] S. Tabassum, L. L. Minku, D. Feng, G. G. Cabral, and L. Song, "An investigation of cross-project learning in online just-in-time software defect prediction," in *Proceedings of the 42nd International Conference on Software Engineering (ICSE)*, 2020, pp. 554--565.
+
+[33] J. Yao and M. Shepperd, "Assessing software defection prediction performance: Why using the Matthews correlation coefficient matters," in *Proceedings of the 24th International Conference on Evaluation and Assessment in Software Engineering (EASE)*, 2020, pp. 120--129.
+
+[34] B. W. Matthews, "Comparison of the predicted and observed secondary structure of T4 phage lysozyme," *Biochimica et Biophysica Acta (BBA) -- Protein Structure*, vol. 405, no. 2, pp. 442--451, 1975.
+
+[35] D. Chicco and G. Jurman, "The advantages of the Matthews correlation coefficient (MCC) over F1 score and accuracy in binary classification evaluation," *BMC Genomics*, vol. 21, article 6, 2020.
+
+[36] J. Cohen, "A coefficient of agreement for nominal scales," *Educational and Psychological Measurement*, vol. 20, no. 1, pp. 37--46, 1960.
+
+[37] J. R. Landis and G. G. Koch, "The measurement of observer agreement for categorical data," *Biometrics*, vol. 33, no. 1, pp. 159--174, 1977.
+
+[38] N. C. Oza and S. Russell, "Online bagging and boosting," in *Proceedings of the 8th International Workshop on Artificial Intelligence and Statistics (AISTATS)*, 2001, pp. 229--236.
+
+[39] S. Wang, L. L. Minku, and X. Yao, "Resampling-based ensemble methods for online class imbalance learning," *IEEE Transactions on Knowledge and Data Engineering*, vol. 27, no. 5, pp. 1356--1368, 2015.
+
+[40] N. Natarajan, I. S. Dhillon, P. Ravikumar, and A. Tewari, "Learning with noisy labels," in *Advances in Neural Information Processing Systems (NIPS)*, 2013.
+
+[41] B. Han, Q. Yao, X. Yu, G. Niu, M. Xu, W. Hu, I. Tsang, and M. Sugiyama, "Co-teaching: Robust training of deep neural networks with extremely noisy labels," in *Advances in Neural Information Processing Systems (NeurIPS)*, 2018.
+
+[42] C. G. Northcutt, L. Jiang, and I. L. Chuang, "Confident learning: Estimating uncertainty in dataset labels," *Journal of Artificial Intelligence Research*, vol. 70, pp. 1373--1411, 2021.
+
+[43] H. Keshavarz and M. Nagappan, "ApacheJIT: A large dataset for just-in-time defect prediction," in *Proceedings of the 19th International Conference on Mining Software Repositories (MSR)*, 2022.
+
+[44] P. Mahbub, O. Shuvo, and M. M. Rahman, "Defectors: A large, diverse Python dataset for defect prediction," in *Proceedings of the 20th International Conference on Mining Software Repositories (MSR)*, 2023.
+
+[45] C. Ni, W. Wang, K. Yang, X. Xia, K. Liu, and D. Lo, "The best of both worlds: Integrating semantic features with expert features for defect prediction and localization," in *Proceedings of the 30th ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)*, 2022, pp. 672--683.
+
+[46] L. Breiman, "Random forests," *Machine Learning*, vol. 45, no. 1, pp. 5--32, 2001.
+
+[47] N. V. Chawla, K. W. Bowyer, L. O. Hall, and W. P. Kegelmeyer, "SMOTE: Synthetic minority over-sampling technique," *Journal of Artificial Intelligence Research*, vol. 16, pp. 321--357, 2002.
+
+[48] F. Wilcoxon, "Individual comparisons by ranking methods," *Biometrics Bulletin*, vol. 1, no. 6, pp. 80--83, 1945.
+
+[49] J. L. Hodges and E. L. Lehmann, "Estimates of location based on rank tests," *The Annals of Mathematical Statistics*, vol. 34, no. 2, pp. 598--611, 1963.
+
+[50] B. Efron, "Bootstrap methods: Another look at the jackknife," *The Annals of Statistics*, vol. 7, no. 1, pp. 1--26, 1979.
+
+[51] S. Holm, "A simple sequentially rejective multiple test procedure," *Scandinavian Journal of Statistics*, vol. 6, no. 2, pp. 65--70, 1979.
+
+[52] D. J. Schuirmann, "A comparison of the two one-sided tests procedure and the power approach for assessing the equivalence of average bioavailability," *Journal of Pharmacokinetics and Biopharmaceutics*, vol. 15, no. 6, pp. 657--680, 1987.
+
+[53] A. Bifet, G. Holmes, R. Kirkby, and B. Pfahringer, "MOA: Massive online analysis," *Journal of Machine Learning Research*, vol. 11, pp. 1601--1604, 2010.
+
+[54] P. Domingos and G. Hulten, "Mining high-speed data streams," in *Proceedings of the 6th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD)*, 2000, pp. 71--80.
