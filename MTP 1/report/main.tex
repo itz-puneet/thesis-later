@@ -1479,61 +1479,60 @@ fit complex patterns in the training data.
 \subsection{ORB}
 
 The third model is ORB~\cite{cabral2019orb}, an online learner that was
-designed for JIT-SDP with verification latency. It is an ensemble that is
-updated with one training example at a time. The implementation planned for
-this work has 20 base learners, each of which is a logistic regression model
-trained by stochastic gradient descent. The features will be transformed in
-the same way as for the random forest and standardised with running estimates
-of their mean and variance.
+designed for JIT-SDP with verification latency. The implementation published
+by its authors will be used without change. It is built on the MOA
+framework~\cite{bifet2010moa} and is an ensemble of 20 Hoeffding
+trees~\cite{domingos2000hoeffding} that is updated with one training example
+at a time. It receives the fourteen change metrics without transformation.
 
-When a training example $(x, y)$ arrives, each base learner is updated $k$
-times with it, where $k$ is drawn from a Poisson distribution with parameter
-$\lambda$. The value of $\lambda$ is what distinguishes the methods of this
-family. In Online Bagging $\lambda = 1$. In OOB~\cite{wang2015oob}, $\lambda$
-depends on the class of the example and on the current proportion $r_1$ of
-positive examples, which is tracked as a decayed average,
+When a training example $(x, y)$ arrives, each tree is trained on it with a
+weight $k$. In Oversampling Online Bagging (OOB)~\cite{wang2015oob}, $k$ is
+drawn from a Poisson distribution whose parameter depends on the class of the
+example and on the recent proportions $\rho_0$ and $\rho_1$ of clean and
+defect-inducing examples, which are tracked as decayed averages,
 \begin{equation}
-r_1 \leftarrow \delta\, r_1 + (1-\delta)\,I(y=1), \qquad \delta = 0.99,
+\rho_c \leftarrow \theta\, \rho_c + (1-\theta)\,I(y=c), \qquad \theta = 0.99,
 \end{equation}
-where $I(y=1)$ is 1 if the example is positive and 0 otherwise. The rate is
-then
+where $I(y=c)$ is 1 if the example belongs to class $c$ and 0 otherwise. The
+parameter is
 \begin{equation}
 \lambda_{\mathrm{OOB}} =
 \begin{cases}
-(1-r_1)/r_1 & \text{if } y=1 \text{ and } r_1 < 0.5,\\
-r_1/(1-r_1) & \text{if } y=0 \text{ and } r_1 > 0.5,\\
+\rho_0/\rho_1 & \text{if } y=1 \text{ and } \rho_1 < \rho_0,\\
+\rho_1/\rho_0 & \text{if } y=0 \text{ and } \rho_0 < \rho_1,\\
 1 & \text{otherwise.}
 \end{cases}
 \label{eq:oob}
 \end{equation}
-For example, if 10\% of the recent training examples are positive, a positive
-example is presented on average nine times to each base learner.
+For example, if 10\% of the recent training examples are defect-inducing, a
+defect-inducing example receives on average a weight of nine.
 
-ORB multiplies this rate by a boosting factor $b$ that depends on the recent
-predictions of the model. Let $\bar{p}$ be a moving average of the
-predictions (1 for defect-introducing, 0 for clean), which is updated after
-every prediction as $\bar{p} \leftarrow \theta\,\bar{p} + (1-\theta)\,\hat{y}$
-with $\theta = 0.4$. If the model predicts the positive class less often than
-the proportion of positive examples it has seen ($\bar{p} < r_1$), positive
-training examples are boosted. If it predicts the positive class more often
-($\bar{p} > r_1$), negative training examples are boosted:
+ORB adds a boosting factor that depends on the recent predictions of the
+model. Let $ma$ be the proportion of defect predictions among the last $ws$
+predictions. If $ma$ is at most a threshold $th$, the model predicts the
+defect class too rarely and defect-inducing examples are boosted; otherwise
+clean examples are boosted:
 \begin{equation}
-b =
+OBF =
 \begin{cases}
-l_0\,\dfrac{m^{\bar{p}} - m^{r_1}}{1 - m^{r_1}} + 1 & \text{if } y=1 \text{ and } \bar{p} < r_1,\\[2.2ex]
-l_1\,\dfrac{n^{1-\bar{p}} - n^{1-r_1}}{1 - n^{1-r_1}} + 1 & \text{if } y=0 \text{ and } \bar{p} > r_1,\\[1.6ex]
-1 & \text{otherwise,}
+l_1\,\dfrac{m^{10(th - ma)} - 1}{m^{10\,th} - 1} + 1 & \text{for } y=1 \text{ if } ma \le th,\\[2.2ex]
+l_0\,\dfrac{m^{10\,ma} - m^{10\,th}}{m^{10} - m^{10\,th}} + 1 & \text{for } y=0 \text{ if } ma > th,\\[1.6ex]
+1 & \text{otherwise.}
 \end{cases}
 \label{eq:orb}
 \end{equation}
-with the parameter values $l_0 = 10$, $l_1 = 12$, $m = 1.5$ and $n = 3$
-proposed by the authors of ORB~\cite{cabral2019orb}. The final rate is
-$\lambda = \lambda_{\mathrm{OOB}} \cdot b$. A commit is predicted as
-defect-introducing when the majority of the base learners predict it so.
+The weight of the example for a tree is $k = \lfloor k_0 \cdot OBF \rfloor$
+with $k_0 \sim \mathrm{Poisson}(\lambda_{\mathrm{OOB}})$. The authors chose the
+settings $ws = 100$, $th = 0.4$, $l_0 = 10$, $l_1 = 12$ and $m = 1.5$ by a grid
+search. A commit is predicted as defect-inducing when the combined votes of
+the trees favour this class. The published learner also holds defect-labelled
+examples in a buffer, from which they are learned in step with the clean
+examples, and it discards a defect-labelled example whose change metrics are
+identical to those of more than three earlier clean examples.
 
-It can be seen from Equations~\ref{eq:oob} and~\ref{eq:orb} that the amount
-of oversampling depends on the number of positive labels received and on the
-predictions of the model, but not on whether the labels are correct. ORB
+It can be seen from Equations~\ref{eq:oob} and~\ref{eq:orb} that the weight of
+an example depends on the number of examples of each class received and on
+the predictions of the model, but not on whether the labels are correct. ORB
 represents the online learners that are used when the commit stream is
 processed in a realistic way.
 
@@ -1855,8 +1854,9 @@ Random seeds & 10 \\
 \end{table}
 
 The experiments will be implemented in Python with scikit-learn for the batch
-models and imbalanced-learn for SMOTE. The online learner and the prequential
-evaluation will be implemented for this work. Every table and figure will be
+models and imbalanced-learn for SMOTE. ORB will be run from the Java release of
+its authors, and the prequential evaluation that passes the commit stream to
+it will be implemented for this work. Every table and figure will be
 produced by a script from the stored outputs of the experiments, so that the
 results can be regenerated.
 
@@ -2190,6 +2190,16 @@ categorical data,'' \emph{Biometrics}, vol.~33, no.~1, pp.~159--174, 1977.
 N.~C. Oza and S.~Russell, ``Online bagging and boosting,'' in
 \emph{Proceedings of the 8th International Workshop on Artificial Intelligence
 and Statistics (AISTATS)}, 2001, pp.~229--236.
+
+\bibitem{bifet2010moa}
+A.~Bifet, G.~Holmes, R.~Kirkby, and B.~Pfahringer, ``MOA: Massive online
+analysis,'' \emph{Journal of Machine Learning Research}, vol.~11,
+pp.~1601--1604, 2010.
+
+\bibitem{domingos2000hoeffding}
+P.~Domingos and G.~Hulten, ``Mining high-speed data streams,'' in
+\emph{Proceedings of the 6th ACM SIGKDD International Conference on Knowledge
+Discovery and Data Mining (KDD)}, 2000, pp.~71--80.
 
 \bibitem{wang2015oob}
 S.~Wang, L.~L. Minku, and X.~Yao, ``Resampling-based ensemble methods for
