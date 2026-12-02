@@ -6,7 +6,9 @@ Experiments (projects x label conditions x seeds x models):
           models.json["dev_candidates"].
   test    The registered test: the 18 reporting projects, the six SZZ label
           sets and the reference labels, 10 seeds, ORB_default, ORB_tuned and
-          NAORB.
+          NAORB; NAORB_log_only (the log transform without damping) is run
+          alongside as an exploratory ablation and is not in the registered
+          tests.
   repair  The Phase 3 repair conditions on all 21 projects, 10 seeds,
           ORB_default and ORB_tuned.
 
@@ -48,7 +50,7 @@ def plan(experiment):
         named = {'ORB_tuned': models['ORB_tuned'], **models['dev_candidates']}
         return LABELS, RANDOM_SEEDS[:3], named
     if experiment == 'test':
-        named = {k: models[k] for k in ('ORB_default', 'ORB_tuned', 'NAORB')}
+        named = {k: models[k] for k in ('ORB_default', 'ORB_tuned', 'NAORB', 'NAORB_log_only')}
         return LABELS, RANDOM_SEEDS, named
     named = {k: models[k] for k in ('ORB_default', 'ORB_tuned')}
     return ['BSZZ', 'BSZZ_fp_repaired', 'BSZZ_fn_repaired', 'oracle_imputed'], RANDOM_SEEDS, named
