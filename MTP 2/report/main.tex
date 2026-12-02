@@ -3929,8 +3929,8 @@ Trained in batch on the first half, the model ranks the second half as well
 with SZZ labels as with reference labels, so the information needed for
 ranking is still present in the SZZ labels. Learned online, the model loses
 0.086 AUC with SZZ labels. When its parameters are averaged, most of this loss
-disappears (0.709 against 0.728), whereas with reference labels averaging
-changes little. The damage that the noise does to an online learner is
+disappears (0.709 against 0.728): averaging adds 0.095 AUC with SZZ labels
+but only 0.028 with reference labels. The damage that the noise does to an online learner is
 therefore mainly a matter of variance: each label carries little information
 about the true class, and an online learner that relies on a limited number
 of recent labels does not average enough of them for the errors to cancel.
