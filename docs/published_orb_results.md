@@ -220,3 +220,34 @@ Tree options, weight limits, no boosting, window 500, decay 0.999: SZZ MCC -0.02
 +0.006 over ORB_L. Gini splits +0.002 on SZZ labels, +0.035 on reference labels.
 Smoothing towards an averaged online logistic regression +0.001 (flags 48% of
 commits), towards its mean with the neighbours +0.015; NAORB_S +0.054 in the same run.
+
+## Further rounds on the noise claim (3 December 2026)
+
+Both registered before their runs; reported in full whatever the outcome.
+
+**Online selection** (`nssel`, run 46973930781, analysis committed in 2fef0a6,
+alpha 0.025 as the second test of the noise claim). NAORB_SEL uses, at each commit,
+NAORB or NAORB_S, whichever has the lower balanced error on the SZZ labels arrived so
+far (`selection.py`). vs ORB_tuned: MCC 0.090 vs 0.028 (18/18), G-mean 0.495 vs 0.419
+(17/18), pass. vs ORB_L: MCC HL +0.007 [-0.001, +0.016], 13/18, p 0.11, **fail**;
+G-mean +0.018, pass. The noisy-label comparison tracked the MCC benefit of smoothing
+only weakly (Spearman 0.16 between the share of smoothing chosen and its benefit).
+
+**Leave-one-project-out selection** (`nslopo`, run 46976134084, analysis committed in
+d07dd14, alpha 0.05/3 as the third test). For each of the 21 projects the smoothing
+candidate and the noise rates were chosen on the other 20; the rule chose smoothing on
+both sides at full strength in every fold. On the 18 reporting projects: vs ORB_tuned
+pass; vs ORB_L MCC HL +0.009 [-0.004, +0.019], 10/18, p 0.32, **fail**; G-mean +0.026,
+pass. On all 21 projects MCC HL +0.012, p 0.09.
+
+**Exploratory findings.** Across the 108 project x variant cells of nstest, the
+smoothing gain follows the damage the noise does to ORB_L (reference minus SZZ MCC):
+Spearman 0.54 with independent seeds for gain and damage; quartiles of damage give
+gains of -0.013, +0.002, +0.018, +0.060. Over 21 projects (nslopo, 5 seeds) every
+smoothing candidate raises G-mean (+0.025 to +0.046) but MCC only by HL +0.004 to
++0.012, while also raising the share of flagged commits (+0.02 to +0.11); damping
+alone gives HL +0.006 MCC (15/21, p 0.026). Tried on the tuning projects and not
+better: one-sided smoothing (clean labels only ranks best but flags 40%), splitting
+the example's own weight between the labels, flag-rate anchoring to the unsmoothed
+learner, lower thresholds th 0.2 and 0.15, and blending with an averaged online
+logistic regression.
