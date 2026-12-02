@@ -19,8 +19,10 @@ import moa.core.Utils;
  * are identical to the bridge's for the default settings.
  *
  * Usage: java PublishedORBGrid configs.txt seed[,seed...] < events
- * configs.txt: one "ws;th;l0;l1;m;n|ensemble|theta" per line.
- * Output: one "configIndex,seed,bits" line per run, bits = predictions as 0/1.
+ * configs.txt: one "ws;th;l0;l1;m;n|ensemble|theta[|NAORB parts]" per line; with a
+ * fourth field the run uses NAORB with those parts instead of the published learner.
+ * Output: one "configIndex,seed,bits,rescued,meanPositiveWeight" line per run,
+ * bits = predictions as 0/1.
  */
 public class PublishedORBGrid {
     static final String[] NAMES = {"fix", "ns", "nd", "nf", "entropy", "la", "ld", "lt",
@@ -64,7 +66,7 @@ public class PublishedORBGrid {
         for (int c = 0; c < configs.size(); c++) {
             String[] cfg = configs.get(c).trim().split("\\|");
             for (String seed : seeds) {
-                WFL_OO_ORB_Oza model = new WFL_OO_ORB_Oza();
+                WFL_OO_ORB_Oza model = cfg.length > 3 ? new NAORB(cfg[3]) : new WFL_OO_ORB_Oza();
                 model.ensembleSizeOption.setValue(Integer.parseInt(cfg[1]));
                 model.theta.setValue(Double.parseDouble(cfg[2]));
                 model.paramORB.setValue(cfg[0]);
@@ -89,7 +91,14 @@ public class PublishedORBGrid {
                         model.trainOnInstance(inst);
                     }
                 }
-                System.out.println(c + "," + seed + "," + bits);
+                long rescued = 0;
+                double meanPositiveWeight = Double.NaN;
+                if (model instanceof NAORB) {
+                    NAORB na = (NAORB) model;
+                    rescued = na.nRescued;
+                    meanPositiveWeight = na.nPositiveTrained > 0 ? na.sumWeightPositive / na.nPositiveTrained : Double.NaN;
+                }
+                System.out.println(c + "," + seed + "," + bits + "," + rescued + "," + meanPositiveWeight);
             }
         }
     }

@@ -67,7 +67,8 @@ jobs:
           echo "UPSTREAM=$root" >> "$GITHUB_ENV"
           mkdir -p /tmp/orb-bridge
           javac -proc:none -cp "$root/bin:$root/lib/*" -d /tmp/orb-bridge \
-            experiments/published_orb/PublishedORBBridge.java experiments/published_orb/PublishedORBGrid.java
+            experiments/published_orb/PublishedORBBridge.java experiments/published_orb/PublishedORBGrid.java \
+            experiments/published_orb/NAORB.java
       - name: Run the grid
         run: |
           python -m experiments.published_orb.tune --upstream "$UPSTREAM" --build /tmp/orb-bridge \

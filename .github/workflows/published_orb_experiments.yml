@@ -1,0 +1,84 @@
+name: Published ORB experiments
+
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: 'dev: NAORB candidates on the tuning projects; test: registered test on 18 projects; repair: repair conditions on 21 projects'
+        required: true
+        default: dev
+        type: choice
+        options: [dev, test, repair]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: published-orb-experiments-${{ inputs.experiment }}
+  cancel-in-progress: false
+
+jobs:
+  projects:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - run: pip install -r requirements-ci.txt
+      - id: list
+        run: echo "matrix=$(python -m experiments.published_orb.evaluate --experiment ${{ inputs.experiment }} --list-projects)" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        project: ${{ fromJSON(needs.projects.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - name: Use the runner's preinstalled Java 8 if there is one
+        id: j8
+        run: |
+          if [ -n "${JAVA_HOME_8_X64:-}" ] && [ -x "$JAVA_HOME_8_X64/bin/java" ]; then
+            echo "$JAVA_HOME_8_X64/bin" >> "$GITHUB_PATH"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.j8.outputs.found != 'true'
+        with:
+          distribution: temurin
+          java-version: '8'
+      - run: pip install -r requirements-ci.txt
+      - name: Verify the frozen label dataset
+        run: python -m experiments.check_label_consistency
+      - name: Get the pinned authors' release and compile the drivers
+        run: |
+          curl --fail --location --retry 3 'https://zenodo.org/records/2594681/files/geocabral/spdisc-icse19-V1.1.zip?download=1' -o /tmp/orb.zip
+          echo 'b5222663e8ab7ecb17bc238f06b5702cf82b55c3d719168db6dcb2e10ace9ef0  /tmp/orb.zip' | sha256sum --check
+          unzip -q /tmp/orb.zip -d /tmp/published-orb
+          root=$(find /tmp/published-orb -mindepth 1 -maxdepth 1 -type d)
+          echo "UPSTREAM=$root" >> "$GITHUB_ENV"
+          mkdir -p /tmp/orb-bridge
+          javac -proc:none -cp "$root/bin:$root/lib/*" -d /tmp/orb-bridge \
+            experiments/published_orb/PublishedORBBridge.java experiments/published_orb/PublishedORBGrid.java \
+            experiments/published_orb/NAORB.java
+      - name: Run
+        run: |
+          python -m experiments.published_orb.evaluate --experiment ${{ inputs.experiment }} \
+            --project ${{ matrix.project }} --upstream "$UPSTREAM" --build /tmp/orb-bridge

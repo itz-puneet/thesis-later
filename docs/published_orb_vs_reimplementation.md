@@ -73,12 +73,33 @@ Two of these matter directly for the thesis:
   as fewer positive labels arrive carries over by construction. The size of the
   total amplification does not.
 
+## What the release's code does beyond the paper
+
+Read from `OO_ORB_Oza` and `WFL_OO_ORB_Oza` in the V1.1 archive, and checked against
+the compiled classes with `javap`, because the results come from the binaries:
+
+- Defect-labelled examples are not learned on arrival. They wait in a buffer
+  (`poolInitialDefectiveInstances`), and each time a clean example is learned, the
+  oldest buffered defect example is learned after it. Defect examples are therefore
+  learned one at a time, in step with the clean stream.
+- The boost is applied to the Poisson draw: $k = \text{Poisson}(\lambda)$, then
+  $k \cdot OBF$ truncated to an integer, and the tree learns the example once with
+  weight $k$. The exponents in $OBF_0$ and $OBF_1$ are multiplied by 10 in the code.
+- The moving average of predictions counts a tie between the two class votes as a
+  defect prediction.
+- The archived source contains a recovery step (revert to an older model when more
+  than 80% of recent predictions are defects) that the compiled V1.1 classes do not
+  have. The binaries, which the paper reproduction above used, are the reference.
+- The safety mechanism compares a defect example with every clean example learned so
+  far, on the 14 change metrics.
+
 ## Licence
 
-Both Zenodo records list the licence as "Other (Open)", with no further description.
-The release is built on the MOA framework. Plan: use the archived binaries unchanged,
-add NA-ORB as our own subclass, do not redistribute upstream classes, and credit the
-authors and the DOI wherever the code or results are shown.
+The release's `License.txt` puts the code under Creative Commons
+Attribution-ShareAlike 3.0 (copyright Leandro L. Minku); the Zenodo pages say only
+"Other (Open)". The thesis uses the archived binaries unchanged and adds NAORB as its
+own subclass (`experiments/published_orb/NAORB.java`), which credits the authors and
+the DOI and is distributed under the same licence, as ShareAlike requires.
 
 ## Check against the paper's Table II
 

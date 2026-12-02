@@ -28,15 +28,13 @@ import argparse
 import itertools
 import json
 import math
-import os
 from pathlib import Path
-import subprocess
-import tempfile
 import numpy as np
 import pandas as pd
 
-from codebase.config import KAMEI_FEATURES, RANDOM_SEEDS, SZZ_VARIANTS
+from codebase.config import RANDOM_SEEDS, SZZ_VARIANTS
 from experiments.published_orb.compare import ROOT, events, java_classpath, java_predictions, score
+from experiments.published_orb.javarun import event_lines, grid_runs
 
 TUNING = ('commons-scxml', 'opennlp', 'commons-math')
 SEEDS = RANDOM_SEEDS[:3]
@@ -57,37 +55,9 @@ def grid2(best_orb_params):
     return [f'{best_orb_params}|{s}|{t}' for s in (10, 20, 30, 40) for t in (0.9, 0.99, 0.999)]
 
 
-def event_lines(frame, stream):
-    x = frame[KAMEI_FEATURES].to_numpy(dtype=float)
-    return '\n'.join(','.join([op, str(i), repr(float(ts)), 'NaN' if lab is None else str(lab)]
-                              + [repr(v) for v in x[i].tolist()]) for op, i, ts, lab in stream) + '\n'
-
-
-def grid_predictions(lines, configs, seeds, cp, workers=min(4, os.cpu_count() or 1)):
-    """Run the configs in `workers` parallel JVMs; return {(config_index, seed): predictions}."""
-    chunks = [list(range(len(configs)))[w::workers] for w in range(workers)]
-    procs = []
-    with tempfile.TemporaryDirectory(prefix='orb-grid-') as folder:
-        for w, idx in enumerate(chunks):
-            if not idx:
-                continue
-            path = Path(folder) / f'configs{w}.txt'
-            path.write_text(''.join(configs[i] + '\n' for i in idx))
-            p = subprocess.Popen(['java', '-Xmx3g', '-cp', cp, 'PublishedORBGrid', str(path),
-                                  ','.join(map(str, seeds))], stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            procs.append((idx, p))
-        out = {}
-        for idx, p in procs:
-            stdout, stderr = p.communicate(lines, timeout=6 * 3600)
-            if p.returncode:
-                raise RuntimeError(stderr[-6000:])
-            for row in stdout.split():
-                c, seed, bits = row.split(',')
-                out[(idx[int(c)], int(seed))] = np.frombuffer(bits.encode(), dtype=np.uint8) - 48
-    if len(out) != len(configs) * len(seeds):
-        raise ValueError('Missing grid runs')
-    return out
+def grid_predictions(lines, configs, seeds, cp, workers=None):
+    """Predictions only, {(config_index, seed): predictions}."""
+    return {k: v[0] for k, v in grid_runs(lines, configs, seeds, cp, workers).items()}
 
 
 def run(project, source, stage, cp, best=None):
