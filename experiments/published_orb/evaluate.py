@@ -29,6 +29,13 @@ Experiments (projects x label conditions x seeds x models):
           with every part off (identical predictions, but the mean training
           weight on defect labels is recorded), NAORB and NAORB_log_only.
 
+  nsdev   Development of the noise-handling part on top of ORB_L (the tuned
+          published learner with log inputs): the three tuning projects, the
+          seven label sources, 3 seeds, the candidates in
+          models.json["smooth_dev"] and the controls in
+          models.json["smooth_controls"]. Noise placeholders in a setting are
+          filled with the label source's rates from noise_rates.json.
+
 Named settings live in models.json next to this file. Every job first checks
 that the batch driver gives the bridge's predictions for ORB_default, and that
 NAORB with every part switched off gives ORB_tuned's predictions.
@@ -48,6 +55,7 @@ from experiments.published_orb.authors_data import PAPER, load_arff, release_eve
 from experiments.published_orb.regimes import events_chronological_online, events_factorial, events_latency
 from codebase.evaluation.metrics import PrequentialTracker, mcc, gmean
 from codebase.noise.injection import load_bias_profiles
+from experiments.published_orb.noise_rates import fill
 
 MODELS_FILE = Path(__file__).with_name('models.json')
 TUNING = ['commons-scxml', 'opennlp', 'commons-math']
@@ -73,7 +81,7 @@ def repair_conditions(frame):
 def projects(experiment):
     data = pd.read_csv(ROOT / 'data/processed/phase2_commits.csv', usecols=['project'])
     every = sorted(data.project.unique())
-    if experiment == 'dev':
+    if experiment in ('dev', 'nsdev'):
         return TUNING
     if experiment == 'test':
         return [p for p in every if p not in TUNING]
@@ -90,6 +98,9 @@ def plan(experiment):
     if experiment == 'test':
         named = {k: models[k] for k in ('ORB_default', 'ORB_tuned', 'NAORB', 'NAORB_log_only')}
         return LABELS, RANDOM_SEEDS, named
+    if experiment == 'nsdev':
+        named = {'ORB_L': models['ORB_L'], **models['smooth_dev'], **models['smooth_controls']}
+        return LABELS, RANDOM_SEEDS[:3], named
     if experiment == 'rq2':
         named = {k: models[k] for k in ('ORB_default', 'ORB_tuned')}
         conds = [f'{regime}|{source}' for regime in ('preq', 'chrono') for source in LABELS] + \
@@ -132,7 +143,7 @@ def plain_score(truth, train, start):
 def work(experiment, frame, condition, seeds):
     """Yield (seeds, stream, scorer) for one condition; noisy or imputed labels need one stream per seed."""
     ref = frame.label_oracle.to_numpy(dtype=int)
-    if experiment in ('dev', 'test'):
+    if experiment in ('dev', 'test', 'nsdev'):
         label, fix = ('label_oracle', 'fix_ts') if condition == 'oracle' else (f'label_{condition}', f'fix_ts_{condition}')
         yield seeds, list(events(frame, label, fix)), standard_score(ref)
         return
@@ -231,6 +242,10 @@ def run(experiment, project, cp, upstream):
         raise ValueError('Batch driver differs from the bridge')
     if not np.array_equal(check[(1, seeds[0])][0], check[(2, seeds[0])][0]):
         raise ValueError('NAORB with every part off differs from the published learner')
+    if experiment.startswith('ns'):
+        off = grid_runs(lines, [models['ORB_L'], models['ORB_L'] + ';knn=30;smooth=0;nconf=0;post=0'], seeds[:1], cp)
+        if not np.array_equal(off[(0, seeds[0])][0], off[(1, seeds[0])][0]):
+            raise ValueError('NAORB with the neighbourhood parts off differs from ORB_L')
     print('PARITY_JSON ' + json.dumps(dict(project=project, bridge=True, naorb_off=True)), flush=True)
 
     for condition in conds:
@@ -238,14 +253,15 @@ def run(experiment, project, cp, upstream):
             pairs = [(seeds, stream, standard_score(truth))]
         else:
             pairs = work(experiment, frame, condition, seeds)
+        filled = [fill(c, condition) for c in configs]
         for run_seeds, stream, scorer in pairs:
             n_pred = sum(1 for e in stream if e[0] == 'P')
-            runs = grid_runs(event_lines(frame, stream), configs, run_seeds, cp)
+            runs = grid_runs(event_lines(frame, stream), filled, run_seeds, cp)
             for (c, seed), (pred, rescued, weight) in sorted(runs.items()):
                 if len(pred) != n_pred:
                     raise ValueError('Prediction count differs')
                 row = dict(experiment=experiment, project=project, condition=condition, seed=seed,
-                           model=names[c], config=configs[c], rescued=rescued,
+                           model=names[c], config=filled[c], rescued=rescued,
                            mean_positive_weight=None if np.isnan(weight) else weight, **scorer(pred))
                 print('RESULT_JSON ' + json.dumps(row), flush=True)
 
@@ -291,6 +307,46 @@ def select_dev(r):
     t['mean_rank'] = (t.szz_mcc_gain.rank(ascending=False) + t.szz_gmean_gain.rank(ascending=False)) / 2
     t = t.sort_values(['eligible', 'mean_rank', 'parts'], ascending=[False, True, True])
     return t
+
+
+def select_smooth_dev(r):
+    """Selection rule for the noise-handling part, fixed before the nsdev run.
+
+    Unit: project; seeds averaged within a project; "SZZ" is the mean over the
+    six SZZ label sets within a project; then the mean over the three tuning
+    projects. Gains are measured against ORB_L (the same learner without the
+    noise-handling part), so the log transform cannot count as noise handling.
+
+    A candidate is eligible if (1) its SZZ MCC gain is positive, (2) its SZZ
+    G-mean gain is at least -0.01 and (3) on the reference labels it changes
+    neither measure by more than 0.02. Among the eligible, the best mean rank of
+    the two SZZ gains wins; ties go to the smaller neighbourhood, then to the
+    candidate with fewer parts. The controls (smooth_controls) are not
+    candidates: they apply one fixed smoothing strength to every label source,
+    including the reference labels, and show whether the gain is specific to
+    noisy labels.
+    """
+    per = r.groupby(['model', 'project', 'condition'])[['mcc_avg', 'gmean_avg']].mean()
+    szz = per[per.index.get_level_values('condition') != 'oracle'].groupby(['model', 'project']).mean() \
+        .groupby('model').mean()
+    ref = per.xs('oracle', level='condition').groupby('model').mean()
+    t = pd.DataFrame({
+        'szz_mcc_gain': szz.mcc_avg - szz.loc['ORB_L', 'mcc_avg'],
+        'szz_gmean_gain': szz.gmean_avg - szz.loc['ORB_L', 'gmean_avg'],
+        'ref_mcc_gain': ref.mcc_avg - ref.loc['ORB_L', 'mcc_avg'],
+        'ref_gmean_gain': ref.gmean_avg - ref.loc['ORB_L', 'gmean_avg'],
+    }).drop(index='ORB_L')
+    configs = r.drop_duplicates('model').set_index('model').config
+    t['control'] = t.index.str.startswith('X_')
+    t['knn'] = [int(next((p.split('=')[1] for p in configs[m].split('|')[3].split(';') if p.startswith('knn=')), 0))
+                for m in t.index]
+    t['parts'] = [sum(1 for p in configs[m].split('|')[3].split(';')
+                      if p.split('=')[0] in ('damp', 'nconf', 'smooth', 'post') and p.split('=')[1] not in ('0', '0.0'))
+                  for m in t.index]
+    t['eligible'] = (~t.control & (t.szz_mcc_gain > 0) & (t.szz_gmean_gain >= -0.01)
+                     & (t.ref_mcc_gain.abs() <= 0.02) & (t.ref_gmean_gain.abs() <= 0.02))
+    t['mean_rank'] = (t.szz_mcc_gain.rank(ascending=False) + t.szz_gmean_gain.rank(ascending=False)) / 2
+    return t.sort_values(['eligible', 'mean_rank', 'knn', 'parts'], ascending=[False, True, True, True])
 
 
 MARGIN = 0.02
@@ -358,7 +414,8 @@ def analyse_test(r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose', 'sens'], required=True)
+    ap.add_argument('--experiment', choices=['dev', 'test', 'repair', 'authors', 'rq2', 'dose', 'sens', 'nsdev'],
+                    required=True)
     ap.add_argument('--project')
     ap.add_argument('--upstream', type=Path)
     ap.add_argument('--build', type=Path)
@@ -378,6 +435,11 @@ def main():
         if a.experiment == 'dev':
             t = select_dev(r)
             t.to_csv(a.out / 'dev_selection.csv')
+            print(t.round(4).to_string())
+            print('SELECTED_JSON ' + json.dumps(dict(model=t.index[0], eligible=bool(t.iloc[0].eligible))))
+        if a.experiment == 'nsdev':
+            t = select_smooth_dev(r)
+            t.to_csv(a.out / 'nsdev_selection.csv')
             print(t.round(4).to_string())
             print('SELECTED_JSON ' + json.dumps(dict(model=t.index[0], eligible=bool(t.iloc[0].eligible))))
         if a.experiment == 'test':

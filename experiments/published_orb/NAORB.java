@@ -1,4 +1,5 @@
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import com.yahoo.labs.samoa.instances.Instance;
 import moa.classifiers.Classifier;
 import moa.classifiers.spdisc.meta.WFL_OO_ORB_Oza;
@@ -11,7 +12,7 @@ import moa.core.MiscUtils;
  * DOI 10.5281/zenodo.2594681, licensed CC BY-SA 3.0
  * (https://creativecommons.org/licenses/by-sa/3.0/legalcode). This file is
  * distributed under the same licence. Change: trainModel is reimplemented
- * with three optional parts. It follows the compiled V1.1 trainModel, which
+ * with optional parts. It follows the compiled V1.1 trainModel, which
  * differs from the archived source: the binary has no recovery pool. With
  * every part switched off the learner equals the published one; the runners
  * check this on every stream.
@@ -29,6 +30,28 @@ import moa.core.MiscUtils;
  *            metrics instead of the raw values; applied by the driver to every
  *            event before the learner sees it [0]
  *   win, warm, minc, margin, rw   [500, 30, 0.05, 1.25, 0.5]
+ *
+ * Neighbourhood parts. They use the labels of the `knn` most similar commits
+ * among the last `nwin` training examples (Euclidean distance on the 14 inputs,
+ * standardised with running means and variances); eta is the share of those
+ * neighbours that carry a defect label and `base` the share in the whole
+ * window. They act only once the window holds `warm` examples.
+ *   knn=k     number of neighbours [0 = no neighbourhood parts]
+ *   nwin=W    examples kept for the neighbour search [500]
+ *   nconf=1   neighbour confidence in place of (or, with damp=1, times) the
+ *             model confidence: eta / base for a defect label and
+ *             (1 - eta) / (1 - base) for a clean label, limited to [minc, 1] [0]
+ *   smooth=a  train on the soft label q = (1 - a) y + a eta [0]
+ *   post=1    train on the soft label q = P(true defect | y, eta) under
+ *             class-conditional noise with rates rp = P(y = 0 | defect) and
+ *             rm = P(y = 1 | clean), where P(defect) is estimated as
+ *             (eta - rm) / (1 - rp - rm) [0]
+ *   rp, rm    noise rates of the label source [0, 0]
+ * A soft label is used by training every member on both labels: the given
+ * label with weight q_y k and the other label with weight (1 - q_y) k', where k
+ * and k' are the learner's own oversampled weights for the two labels. The
+ * class sizes and the defect-label buffer still follow the given label, so the
+ * learner's class balancing is unchanged.
  */
 public class NAORB extends WFL_OO_ORB_Oza {
     private static final long serialVersionUID = 1L;
@@ -42,6 +65,16 @@ public class NAORB extends WFL_OO_ORB_Oza {
     public long nTrained = 0, nRescued = 0;
     public double sumWeightPositive = 0;
     public long nPositiveTrained = 0;
+
+    int knn = 0, nwin = 500;
+    boolean nconf = false, post = false;
+    double smooth = 0, rp = 0, rm = 0;
+    final ArrayDeque<double[]> nbX = new ArrayDeque<>();
+    final ArrayDeque<Integer> nbY = new ArrayDeque<>();
+    int nbPositives = 0;
+    long nSeen = 0;
+    final double[] runMean = new double[14], runM2 = new double[14];
+    public long nSoft = 0;
 
     @SuppressWarnings("unchecked")
     public NAORB(String spec) {
@@ -62,6 +95,13 @@ public class NAORB extends WFL_OO_ORB_Oza {
                 case "margin": margin = v; break;
                 case "rw": rw = v; break;
                 case "log": logFeatures = v != 0; break;
+                case "knn": knn = (int) v; break;
+                case "nwin": nwin = (int) v; break;
+                case "nconf": nconf = v != 0; break;
+                case "smooth": smooth = v; break;
+                case "post": post = v != 0; break;
+                case "rp": rp = v; break;
+                case "rm": rm = v; break;
                 default: throw new IllegalArgumentException("Unknown part " + kv[0]);
             }
         }
@@ -106,9 +146,82 @@ public class NAORB extends WFL_OO_ORB_Oza {
         return Math.max(c, minc);
     }
 
+    /** Share of defect labels among the nearest recent examples (NaN while warming up);
+     * afterwards the example joins the window. Also returns the window's defect share in base[0]. */
+    double neighbourDefectShare(Instance inst, double[] base) {
+        double[] x = new double[14];
+        for (int j = 0; j < 14; j++) x[j] = inst.value(j);
+        int y = (int) inst.classValue();
+        double eta = Double.NaN;
+        base[0] = Double.NaN;
+        if (nbX.size() >= warm) {
+            double[] sd = new double[14];
+            for (int j = 0; j < 14; j++) sd[j] = Math.sqrt(runM2[j] / Math.max(nSeen - 1, 1)) + 1e-9;
+            double[] dist = new double[nbX.size()];
+            int[] lab = new int[nbX.size()];
+            int r = 0;
+            java.util.Iterator<Integer> yi = nbY.iterator();
+            for (double[] z : nbX) {
+                double d = 0;
+                for (int j = 0; j < 14; j++) { double t = (z[j] - x[j]) / sd[j]; d += t * t; }
+                dist[r] = d; lab[r] = yi.next(); r++;
+            }
+            Integer[] order = new Integer[dist.length];
+            for (int i = 0; i < order.length; i++) order[i] = i;
+            Arrays.sort(order, (a, b) -> Double.compare(dist[a], dist[b]));
+            int k = Math.min(knn, order.length), pos = 0;
+            for (int i = 0; i < k; i++) pos += lab[order[i]];
+            eta = (double) pos / k;
+            base[0] = (double) nbPositives / nbY.size();
+        }
+        nSeen++;
+        for (int j = 0; j < 14; j++) {
+            double d = x[j] - runMean[j];
+            runMean[j] += d / nSeen;
+            runM2[j] += d * (x[j] - runMean[j]);
+        }
+        nbX.addLast(x); nbY.addLast(y); nbPositives += y;
+        if (nbX.size() > nwin) { nbX.removeFirst(); nbPositives -= nbY.removeFirst(); }
+        return eta;
+    }
+
+    /** Oversampled weight the published learner gives to one member for label y. */
+    int orbWeight(Instance labelled, double obf) {
+        double lambda = calculatePoissonLambda(labelled);
+        int k = MiscUtils.poisson(lambda, this.classifierRandom);
+        if (labelled.classValue() == 1 && obf > 0) {
+            k *= obf;
+        }
+        if (labelled.classValue() == 0 && obf < -1) {
+            k *= -obf;
+        }
+        return k;
+    }
+
     @Override
     public void trainModel(Instance inst) {
         nTrained++;
+        int given = (int) inst.classValue();
+        double q = given;  // probability that the training label is "defect"
+        double nc = 1.0;   // neighbour confidence
+        if (knn > 0) {
+            double[] base = new double[1];
+            double eta = neighbourDefectShare(inst, base);
+            if (!Double.isNaN(eta)) {
+                if (nconf) {
+                    double ratio = given == 1 ? eta / Math.max(base[0], 1e-6)
+                                              : (1 - eta) / Math.max(1 - base[0], 1e-6);
+                    nc = Math.max(Math.min(ratio, 1.0), minc);
+                }
+                if (smooth > 0) q = (1 - smooth) * given + smooth * eta;
+                if (post && rp + rm > 0 && rp + rm < 1) {
+                    double pi = Math.min(Math.max((eta - rm) / (1 - rp - rm), 0.01), 0.99);
+                    double l1 = given == 1 ? 1 - rp : rp, l0 = given == 1 ? rm : 1 - rm;
+                    q = l1 * pi / (l1 * pi + l0 * (1 - pi));
+                }
+            }
+        }
+        boolean soft = q != given;
         double c = 1.0;
         if (damp || rescue) {
             double p1 = defectProbability(inst);
@@ -120,6 +233,7 @@ public class NAORB extends WFL_OO_ORB_Oza {
             }
             double conf = confidence(p1, y);
             if (damp && !(dampPositivesOnly && y == 0)) c = conf;
+            if (nconf) c *= nc;
             if (rescued) {
                 inst = inst.copy();
                 inst.setClassValue(1);
@@ -128,27 +242,42 @@ public class NAORB extends WFL_OO_ORB_Oza {
             }
         }
 
-        // From here on as the compiled OO_ORB_Oza.trainModel, except for the weight w.
+        if (!(damp || rescue) && nconf) c = nc;
+        boolean weighted = damp || nconf;
+
+        // From here on as the compiled OO_ORB_Oza.trainModel, except for the weight w
+        // and, with a soft label, the second copy with the other label.
         updateClassSize(inst);
         double obf = getOBFPredAvg();
         inst.deleteAttributeAt(idxTimestamp);
+        Instance other = null;
+        double qGiven = 1.0;
+        if (soft) {
+            nSoft++;
+            other = inst.copy();
+            other.setClassValue(1 - (int) inst.classValue());
+            qGiven = inst.classValue() == 1 ? q : 1 - q;
+        }
         for (int i = 0; i < this.ensemble.length; i++) {
-            double lambda = calculatePoissonLambda(inst);
-            int k = MiscUtils.poisson(lambda, this.classifierRandom);
-            if (inst.classValue() == 1 && obf > 0) {
-                k *= obf;
-            }
-            if (inst.classValue() == 0 && obf < -1) {
-                k *= -obf;
-            }
+            int k = orbWeight(inst, obf);
             double w = k;
-            if (damp && k > 0) w = 1.0 + (k - 1.0) * c;
+            if (weighted && k > 0) w = 1.0 + (k - 1.0) * c;
             if (cap > 0) w = Math.min(w, cap);
+            w *= qGiven;
             if (inst.classValue() == 1) { sumWeightPositive += w; nPositiveTrained++; }
             if (w > 0) {
                 Instance weightedInst = (Instance) inst.copy();
                 weightedInst.setWeight(inst.weight() * w);
                 this.ensemble[i].trainOnInstance(weightedInst);
+            }
+            if (soft) {
+                double wo = orbWeight(other, obf) * (1 - qGiven);
+                if (cap > 0) wo = Math.min(wo, cap);
+                if (wo > 0) {
+                    Instance weightedOther = (Instance) other.copy();
+                    weightedOther.setWeight(other.weight() * wo);
+                    this.ensemble[i].trainOnInstance(weightedOther);
+                }
             }
         }
         if (inst.classValue() == 0) {

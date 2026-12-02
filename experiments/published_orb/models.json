@@ -12,5 +12,23 @@
   "NA_LDpR_c": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;damppos=1;rescue=1;cap=0;margin=1.5;rw=0.25"
  },
  "NAORB": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200",
- "NAORB_log_only": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0"
+ "NAORB_log_only": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0",
+ "ORB_L": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0",
+ "smooth_dev": {
+  "C_damp": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200",
+  "B_nconf_k30": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=30;nconf=1",
+  "A_post_k30": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=30;post=1;rp={rp};rm={rm}",
+  "S_lin_k10": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=10;smooth={alpha_lin}",
+  "S_lin_k30": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=30;smooth={alpha_lin}",
+  "S_lin_k50": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=50;smooth={alpha_lin}",
+  "S_lin_k100": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=100;smooth={alpha_lin}",
+  "S_sq_k30": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=30;smooth={alpha_sq}",
+  "S_sq_k50": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=50;smooth={alpha_sq}",
+  "S_lin_k30_w1000": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=30;nwin=1000;smooth={alpha_lin}",
+  "S_lin_k30_damp": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=1;rescue=0;cap=0;win=200;knn=30;smooth={alpha_lin}"
+ },
+ "smooth_controls": {
+  "X_fixed_k30": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=30;smooth=0.72",
+  "X_fixed_k50": "50;0.3;10;12;1.5;3|40|0.99|log=1;damp=0;rescue=0;cap=0;knn=50;smooth=0.72"
+ }
 }
