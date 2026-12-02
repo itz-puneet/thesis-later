@@ -78,8 +78,10 @@ public class PublishedORBGrid {
                 model.idxTimestamp = 15;
                 model.setORBParam();
                 StringBuilder bits = new StringBuilder();
+                boolean log = model instanceof NAORB && ((NAORB) model).logFeatures;
                 for (int e = 0; e < insts.size(); e++) {
                     Instance inst = insts.get(e).copy();
+                    if (log) NAORB.logTransform(inst);
                     char op = ops.get(e)[0];
                     if (op == 'P') {
                         double[] votes = model.getVotesForInstance(inst);

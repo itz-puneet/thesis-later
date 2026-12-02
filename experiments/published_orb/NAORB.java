@@ -24,12 +24,16 @@ import moa.core.MiscUtils;
  *            `rw`, when p_1 >= min(margin * mean p_1 of recent positive
  *            labels, 0.95) [0]
  *   cap=x    upper limit on each training weight [0 = none]
+ *   log=1    give the learner sign(x) log(1 + |x|) of the 13 numeric change
+ *            metrics instead of the raw values; applied by the driver to every
+ *            event before the learner sees it [0]
  *   win, warm, minc, margin, rw   [500, 30, 0.05, 1.25, 0.5]
  */
 public class NAORB extends WFL_OO_ORB_Oza {
     private static final long serialVersionUID = 1L;
 
     boolean damp = false, rescue = false;
+    public boolean logFeatures = false;
     double cap = 0, minc = 0.05, margin = 1.25, rw = 0.5;
     int win = 500, warm = 30;
     final ArrayDeque<Double>[] window;
@@ -55,8 +59,17 @@ public class NAORB extends WFL_OO_ORB_Oza {
                 case "minc": minc = v; break;
                 case "margin": margin = v; break;
                 case "rw": rw = v; break;
+                case "log": logFeatures = v != 0; break;
                 default: throw new IllegalArgumentException("Unknown part " + kv[0]);
             }
+        }
+    }
+
+    /** sign(x) log(1 + |x|) of the numeric change metrics (attributes 1 to 13; 0 is FIX). */
+    public static void logTransform(Instance inst) {
+        for (int j = 1; j < 14; j++) {
+            double v = inst.value(j);
+            inst.setValue(j, Math.signum(v) * Math.log1p(Math.abs(v)));
         }
     }
 
