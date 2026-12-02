@@ -209,31 +209,32 @@ def fig_paired(slide):
 
 
 def fig_gain_noise(slide):
-    """Gain over ORB-L for each label source against its noise share (18 test projects)."""
+    """Gain over ORB-L for each label source, ordered by its noise share (18 test projects)."""
     import json
     rates = json.loads((ROOT / "experiments/published_orb/noise_rates.json").read_text())
+    share = {c: rates[c]["rp"] + rates[c]["rm"] for c in ["oracle"] + VARIANTS}
+    order = sorted(share, key=share.get)
     r = pd.read_csv(RES / "published_orb_nstest/nstest_runs.csv")
     pm = project_means(r, ["condition", "model"], ("mcc_avg", "gmean_avg"))
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.9) if not slide else (8.4, 3.1))
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.0) if not slide else (8.4, 3.2))
+    x = np.arange(len(order))
     for ax, metric, title in zip(axes, ["mcc_avg", "gmean_avg"], ["(a) MCC", "(b) G-mean"]):
-        for model, marker, dx in (("NAORB_S", "o", -0.006), ("NAORB_S_control", "s", 0.006)):
-            xs, ms, los, his = [], [], [], []
-            for c in ["oracle"] + VARIANTS:
+        for model, marker, dx in (("NAORB_S", "o", -0.12), ("NAORB_S_control", "s", 0.12)):
+            ms, los, his = [], [], []
+            for c in order:
                 gain = (pm.xs((c, model), level=["condition", "model"])[metric]
                         - pm.xs((c, "ORB_L"), level=["condition", "model"])[metric])
                 m, lo, hi = mean_ci(gain.to_numpy())
-                xs.append(rates[c]["rp"] + rates[c]["rm"] + dx)
                 ms.append(m)
                 los.append(m - lo)
                 his.append(hi - m)
-            ax.errorbar(xs, ms, yerr=[los, his], fmt=marker, ms=4, lw=1, capsize=2,
+            ax.errorbar(x + dx, ms, yerr=[los, his], fmt=marker, ms=4, lw=1, capsize=2,
                         color=MODEL_COLOUR[model], label=MODEL_NAME[model])
-        for c in VARIANTS:
-            ax.annotate(NAME[c], (rates[c]["rp"] + rates[c]["rm"], ax.get_ylim()[0]), fontsize=6.5,
-                        ha="center", va="bottom", rotation=90, color="0.35")
         ax.axhline(0, color="k", lw=0.6)
-        ax.set_xlabel("Noise share of the training labels ($r_+ + r_-$)")
+        ax.set_xticks(x, [f"{NAME[c]}\n{share[c]:.2f}" for c in order], fontsize=7 if not slide else 8)
+        ax.set_xlabel("Training labels and their noise share")
         ax.set_title(title)
+        ax.grid(axis="x", visible=False)
     axes[0].set_ylabel("Gain over ORB-L")
     axes[0].legend(frameon=False, loc="upper left", fontsize=7 if not slide else 8)
     fig.tight_layout()
