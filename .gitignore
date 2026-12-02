@@ -50,3 +50,7 @@ tools/pyszz_v2/out/
 
 # Personal notes, never pushed: this repository is public
 private/
+!results/published_orb_tuning/
+results/published_orb_tuning/*
+!results/published_orb_tuning/*.csv
+!results/published_orb_tuning/*.json

@@ -102,7 +102,65 @@ all ten datasets:
 | NPM | 54.26 | 0.91 |
 | Average | 63.02 | 8.70 |
 
-One-seed pilot of the native validation (GitHub Actions run 46402273226, commit
-2838be8): on NPM, both archived releases gave a G-mean of 0.5348 against the paper's
-0.5426 (SD 0.0091), and the two releases gave identical predictions. The full
-30-seed run on all ten datasets is still to be done.
+Bold values in the paper's parameter lists (the "chosen values") were checked in the
+PDF's fonts: 20 trees, $\theta_0 = 0.99$, $\omega = 90$, $ws = 100$, $th = 0.4$,
+$l_0 = 10$, $l_1 = 12$, $m = 1.5$, $o = 3$. These are exactly the settings used below.
+
+## Reproduction of Table II
+
+GitHub Actions run 46832071336 (commit 1d015b4) ran the authors' own task
+(`EvaluatePrequentialWFL`) and evaluator (`FadingFactorEachClassPerformanceEvaluator`,
+0.99) on the release datasets, with the chosen settings and 30 seeds per project,
+for both v1.0 and V1.1. The two releases gave identical predictions. The results
+are saved locally in `results/published_orb/run_46832071336/`, which git ignores
+like the other run folders; the job logs on GitHub keep every run.
+
+| Dataset | Rerun G-mean (SD) | Paper G-mean (SD) | Difference |
+|---|---|---|---|
+| Fabric8 | 0.593 (0.006) | 0.609 (0.009) | $-0.017$ |
+| JGroups | 0.560 (0.006) | 0.578 (0.010) | $-0.018$ |
+| Camel | 0.639 (0.012) | 0.636 (0.005) | $+0.002$ |
+| Tomcat | 0.590 (0.008) | 0.602 (0.008) | $-0.012$ |
+| Brackets | 0.629 (0.002) | 0.637 (0.005) | $-0.007$ |
+| Neutron | 0.781 (0.007) | 0.799 (0.005) | $-0.018$ |
+| Spring-integration | 0.462 (0.005) | 0.522 (0.008) | $-0.060$ |
+| Broadleaf | 0.601 (0.008) | 0.620 (0.008) | $-0.018$ |
+| Nova | 0.727 (0.003) | 0.757 (0.010) | $-0.030$ |
+| NPM | 0.524 (0.015) | 0.543 (0.009) | $-0.019$ |
+| Mean | 0.611 | 0.630 | $-0.019$ |
+
+The rerun is lower than the paper on nine of ten datasets, and with 30 runs each
+these gaps are far larger than the run-to-run variation (only Camel agrees). The
+ordering of the datasets is almost the same (Spearman 0.99). The gap is not
+explained by the settings (the bold values match), the code version (v1.0 and V1.1
+agree), the data version (Neutron's data is byte-identical to the paper's v1.0
+release and is still 0.018 lower), the random seeds, or the choice between the
+time-averaged and the final G-mean (the time average is much closer: mean absolute
+difference 0.020 against 0.062). How the paper averaged across time steps, and which
+data the other nine datasets had at the time, are not stated; only the authors can
+settle this.
+
+## Repair experiment with the published ORB
+
+GitHub Actions run 46837807613 (commit 9bd771e) repeated the Phase 3 repair
+experiment with the archived V1.1 learner: 21 projects, 10 seeds, the same four label
+conditions and imputed arrival times, scored against the reference labels. The
+re-implementation, run alongside, reproduced `results/phase3/phase3_repair.csv`
+exactly (largest difference 8e-17). Results: `results/published_orb/run_46837807613/`.
+
+| Condition (time-averaged MCC) | Published ORB | Re-implementation |
+|---|---|---|
+| B-SZZ | 0.066 | 0.058 |
+| B-SZZ, false positives removed | 0.071 | 0.096 |
+| B-SZZ, false negatives restored | 0.067 | 0.058 |
+| Reference labels | 0.058 | 0.084 |
+
+| Comparison | Published ORB | Re-implementation |
+|---|---|---|
+| False positives removed vs B-SZZ | $-0.001$ [$-0.016$, $+0.019$], 8/21, Holm 1.00 | $+0.040$ [$+0.022$, $+0.052$], 17/21, Holm 0.001 |
+| False negatives restored vs B-SZZ | $+0.000$ [$-0.005$, $+0.005$], 11/21; TOST $p = 0.0002$ | $-0.001$, 8/21; TOST $p = 0.0008$ |
+| Reference vs B-SZZ | $-0.011$ [$-0.026$, $+0.009$], 6/21, Holm 1.00 | $+0.027$ [$+0.008$, $+0.046$], 16/21, Holm 0.020 |
+
+With the published ORB, neither repair changes the performance and the reference
+labels are no better than the B-SZZ labels. The Phase 3 conclusion that SZZ's false
+positives cost the learner holds for the re-implementation only.
