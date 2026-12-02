@@ -57,6 +57,15 @@ results/published_orb_tuning/*
 !results/published_orb_dev/
 results/published_orb_dev/*
 !results/published_orb_dev/*.csv
+!results/published_orb_nsdev/
+results/published_orb_nsdev/*
+!results/published_orb_nsdev/*.csv
+!results/published_orb_nstest/
+results/published_orb_nstest/*
+!results/published_orb_nstest/*.csv
+!results/published_orb_nsdose/
+results/published_orb_nsdose/*
+!results/published_orb_nsdose/*.csv
 !results/published_orb_test/
 results/published_orb_test/*
 !results/published_orb_test/*.csv
