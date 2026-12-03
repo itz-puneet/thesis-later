@@ -92,6 +92,7 @@ results/published_orb_dose/*
 !results/published_orb_dose/dose_slopes.csv
 !results/published_orb_dose/dose_advantage.csv
 !results/published_orb_dose/dose_runs.csv.gz
+!results/published_orb_dose/naorb_dose_tests.csv
 !results/published_orb_phase2/
 results/published_orb_phase2/*
 !results/published_orb_phase2/*.csv

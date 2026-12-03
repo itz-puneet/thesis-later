@@ -34,9 +34,9 @@ attribution remain in the downloaded archive.
 | `ORB_default` | ORB | the authors' settings |
 | `ORB_tuned` | ORB (tuned) | the authors' grid search on the tuning projects |
 | `ORB_L` (= `NAORB_log_only`) | ORB-L | ORB (tuned) with log-transformed change metrics |
-| `NAORB` | ORB-L with damping | ORB-L with confidence damping (W = 200); the first version of NA-ORB |
-| `NAORB_S` | NA-ORB | ORB-L with damping and noise-scaled neighbourhood label smoothing (30 neighbours, strength = noise share of the label source) |
-| `NAORB_S_control` | fixed smoothing | as NA-ORB, but strength 0.72 for every label source, including the reference labels |
+| `NAORB` | NA-ORB | ORB-L with confidence damping (W = 200); the model of the MTP 2 report |
+| `NAORB_S` | NA-ORB with smoothing | NA-ORB with noise-scaled neighbourhood label smoothing (30 neighbours, strength = noise share of the label source); a noise-handling part for the next stage, not part of the MTP 2 report |
+| `NAORB_S_control` | fixed smoothing | as `NAORB_S`, but strength 0.72 for every label source, including the reference labels |
 
 ## Noise-scaled label smoothing
 

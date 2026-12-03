@@ -216,11 +216,11 @@ The main contributions of the work reported here are the following.
   labels cannot be recognised individually, and the noise acts mainly by
   adding variance, which averaging over many labels removes (Chapter~8).
 \item
-  A noise-aware online learner, NA-ORB, built on the published ORB,
-  which smooths each label with those of similar commits in proportion
-  to the noise share of the label source. In a test whose hypotheses
-  were fixed in advance it is better than ORB on SZZ labels in both MCC
-  and G-mean and not worse on clean labels; its noise-handling part
-  raises the G-mean, and its gain in MCC is significant under injected
-  random noise but not on the real SZZ labels (Chapter~8).
+  A noise-aware online learner, NA-ORB, built on the published ORB with
+  log-transformed change metrics and confidence damping of the training
+  weight. In a test whose hypotheses were fixed in advance it is better
+  than ORB on SZZ labels in both MCC and G-mean, and also on clean
+  labels. Most of the gain comes from the log transform; damping adds a
+  small gain that is larger on noisy labels than on clean ones
+  (Chapter~8).
 \end{enumerate}

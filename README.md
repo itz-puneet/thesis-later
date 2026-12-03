@@ -219,15 +219,16 @@ These run on GitHub Actions, behind the label-consistency gate, with the publish
    - `rq2`: the online settings of Phase 2 → `results/published_orb_rq2/`, tables in
      `results/published_orb_phase2/` (`phase2_tables.py`);
    - `repair`, `dose`: the RQ3 repair and noise-injection experiments;
-   - `dev`, `test`: development and registered test of the first version of NA-ORB
-     (log transform and damping, `NAORB` in the code);
+   - `dev`, `test`: development and registered test of NA-ORB
+     (log transform and damping, `NAORB` in the code), the model of the MTP 2 report;
+   - `naorb_dose_tests.py`: NA-ORB and its two parts under the injected noise of `dose`;
    - `nsdev`: development of the noise-handling part on the tuning projects, against
      ORB with log inputs (`ORB_L`); the noise rates come from `noise_rates.py`;
-   - `nstest`: the registered test of NA-ORB (`NAORB_S`, noise-scaled label smoothing)
+   - `nstest`: the registered test of NA-ORB with noise-scaled label smoothing (`NAORB_S`)
      on the 18 test projects;
    - `nsdose`: random and size-dependent injected noise; `nsexplore`: exploratory
      settings on the tuning projects;
-   - `authors`: the first version and ORB on the authors' datasets;
+   - `authors`: NA-ORB and ORB on the authors' datasets;
    - `sens`: sensitivity of the prequential summary.
 
    `noise_diagnostics.py` (local, a few seconds) gives the analysis of how the noise
