@@ -379,6 +379,31 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       const s = newSlide("TITLE_ONLY", "Methodology: Evaluation Settings");
       figure(s, "settings", 1.35, 0.88, 7.3, 1.987, "Evaluation settings. Commits of a project are ordered by time from left to right", 8.6);
     }
+    {
+      // results/published_orb/run_46832071336/replication.csv; paper values from Table II of the ORB paper.
+      // Differences are taken between the rounded values shown, so that each row adds up.
+      const s = newSlide("TITLE_ONLY", "Methodology: Check of the Published ORB");
+      ruledTable(s, ["Dataset (G-mean)", "Rerun", "Paper", "Difference"], [
+        ["Fabric8", "0.593", "0.609", "−0.016"],
+        ["JGroups", "0.560", "0.578", "−0.018"],
+        ["Camel", "0.639", "0.636", "+0.003"],
+        ["Tomcat", "0.590", "0.602", "−0.012"],
+        ["Brackets", "0.629", "0.637", "−0.008"],
+        ["Neutron", "0.781", "0.799", "−0.018"],
+        ["Spring-integration", "0.462", "0.522", "−0.060"],
+        ["Broadleaf", "0.601", "0.620", "−0.019"],
+        ["Nova", "0.727", "0.757", "−0.030"],
+        ["NPM", "0.524", "0.543", "−0.019"],
+        ["Mean", "0.611", "0.630", "−0.019"],
+      ], [1.75, 0.75, 0.75, 1.0], 0.3, 1.3, 10.5, ["left", "center", "center", "center"]);
+      bulletBox(s, [
+        `The authors' release, run with their own program, settings and evaluator on their 10 datasets, 30 runs each ${c("cabral")}`,
+        "Lower than the paper on 9 of the 10 datasets, by 0.019 on average; almost the same ordering of the datasets (Spearman 0.99)",
+        "Ruled out: settings, code version (v1.0 and V1.1 agree), random seeds, data version (Neutron's data is identical to the paper's and still 0.018 lower); the final G-mean is further off than the time average",
+        "Not known: how the paper averaged over time, and which data the other nine datasets had then",
+        "NA-ORB is built on this release and gives its predictions exactly when its parts are off; both run with the same code, data and evaluation, so the comparison does not depend on this gap",
+      ], { x: 4.85, y: 0.85, w: 4.9, h: 4.35 }, 12.5);
+    }
 
     // ============================================================== results
     startSection("Results");
@@ -597,7 +622,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       [{ text: "A part that treats the noise: ", bold: true }, { text: "combine the labels of many similar commits, more strongly the noisier the source; judged against ORB-L" }],
       [{ text: "Missing defect labels: ", bold: true }, { text: "supply the defect labels SZZ misses, the costly error for ORB" }],
       [{ text: "New projects: ", bold: true }, { text: "repeat the registered test of NA-ORB on projects not used so far, if reference labels can be obtained for them" }],
-      [{ text: "Published results: ", bold: true }, { text: "clarify with the authors why the release gives slightly lower values than their paper" }],
+      [{ text: "Published results: ", bold: true }, { text: "ask the authors why their release gives a lower G-mean than their paper (0.611 against 0.630)" }],
       [{ text: "Further directions: ", bold: true }, { text: "effort-aware measures and other online learners" }],
       [{ text: "Thesis: ", bold: true }, { text: "write the thesis" }],
     ], { fontSize: 15.5 });
@@ -672,7 +697,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
   });
   await buildDeck({
     stage: 2,
-    total: 38,
+    total: 39,
     refKeys: ["cabral", "dacosta", "falessi", "fan", "herbold", "kamei", "mcintosh", "ni", "pornprasit", "rosa", "sliwerski", "wang", "zeng"],
     out: path.join(ROOT, "MTP 2", "presentation", "mtp2_presentation.pptx"),
   });
