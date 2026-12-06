@@ -23,7 +23,7 @@ MATH = {"ρ":r"\rho","κ":r"\kappa","λ":r"\lambda","δ":r"\delta","₀":"_0","�
         "×":r"\times","≈":r"\approx","≥":r"\geq","≤":r"\leq","±":r"\pm","÷":r"\div",
         "−":"-","∈":r"\in","→":r"\rightarrow","ℝ":r"\mathbb{R}","·":r"\cdot",
         "●":r"\bullet","○":r"\circ","◐":r"\odot",
-        # Chapter 7's algorithm block uses these; without them pdfLaTeX fails.
+        # The algorithm blocks use these; without them pdfLaTeX fails.
         "ε":r"\varepsilon","τ":r"\tau","←":r"\leftarrow","⊥":r"\bot","≠":r"\neq",
         "σ":r"\sigma","μ":r"\mu","θ":r"\theta","α":r"\alpha","β":r"\beta",
         # Algorithm comments in the generated chapters.

@@ -29,8 +29,7 @@ REPORT = ROOT / 'MTP 2' / 'report'
 FIGS = ROOT / 'reports' / 'figures'
 CHAPTERS = ROOT / 'chapters'
 NAMES = ['01_introduction', '02_literature_review', '03_gaps_objectives_questions', '04_dataset',
-         '05_methodology', '06_label_quality_and_impact', '07_mechanism', '08_noise_aware_learning',
-         '09_conclusion']
+         '05_methodology', '06_results', '07_discussion', '08_conclusion']
 TIKZ_PREAMBLE = r"""\documentclass[border=4pt]{standalone}
 \usepackage[T1]{fontenc}
 \usepackage{mathptmx}

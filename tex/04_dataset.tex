@@ -1,9 +1,11 @@
-\chapter{Dataset}\label{ch:data}
+\chapter{Dataset and Data Collection}\label{ch:data}
 
 This chapter describes the dataset used in the study. It first states
 the requirements that the dataset has to satisfy and then describes the
-JIT-Defects4J dataset, the projects it contains, the reference labels,
-the change metrics and the data on the arrival time of the labels.
+JIT-Defects4J dataset, the projects it contains, the reference labels
+and the change metrics. It then explains how the labels of the six SZZ
+variants were generated and how the arrival time of each label was
+obtained.
 
 \section{Requirements}\label{requirements}
 
@@ -116,7 +118,7 @@ in commons-math, and the defect rate ranges from 1.8\% to 19.3\%. In
 every project the defect-introducing commits are a clear minority.
 Because of these differences, all comparisons in this work are made
 project by project and the results are then summarised over the projects
-(Section~5.9).
+(Section~5.8).
 
 \begin{figure}
 \centering
@@ -253,18 +255,60 @@ label sources, and differences between the results obtained with
 different labels cannot be caused by differences in feature extraction.
 Several of the metrics have strongly skewed distributions. The
 transformations applied to them are part of the prediction models and
-are described in Section~5.4.
+are described in Section~5.3.
+
+\section{Generation of SZZ Labels}\label{sec:szz-generation}
+
+The six SZZ variants of Table~2.1 were executed with PySZZ (version 2),
+the implementation released by Rosa et al.~{[}25{]}. An existing
+implementation was preferred over writing a new one, because it has been
+used in earlier studies and its behaviour is documented. The
+configuration files supplied with the tool were used for each variant,
+with the following settings.
+
+\begin{itemize}
+\item
+  The filter that removes candidate commits made after the bug report
+  date was switched off for all variants, because the dataset does not
+  contain the dates of the bug reports.
+\item
+  For all variants except B-SZZ, commits that modify more than 20 files
+  are ignored during the blame step. This is the default of the tool and
+  is intended to skip very large commits such as mass reformatting.
+\item
+  MA-SZZ, R-SZZ and L-SZZ use the options of \texttt{git\ blame} that
+  detect lines moved within a file and lines moved or copied from other
+  files changed in the same commit.
+\item
+  RA-SZZ analyses only Java source files.
+\end{itemize}
+
+The input of the tool is a list of bug-fixing commits. The 5,453 commits
+of the dataset whose FIX metric is set were used for this purpose. The
+same list was given to all six variants, so that the differences between
+the label sets come only from the variants and not from the selection of
+the bug-fixing commits.
+
+For every bug-fixing commit the tool returns the list of commits that
+the variant considers defect-introducing. These mappings were stored. A
+commit was then labelled as defect-introducing by a variant if it
+appears in the list of at least one bug-fixing commit, and as clean
+otherwise. The labels were joined with the dataset on the commit
+identifier. All 27,319 commits of the dataset received a label from each
+variant. Using the same set of commits for every variant is important,
+because precision and recall are not comparable between variants when
+they are computed on different subsets.
 
 \section{Label Sets}\label{label-sets}
 
 Besides the reference label, six further labels were attached to every
 commit, one for each SZZ variant of Table~2.1. They were generated in
 this work by running the variants on the repositories of the 21
-projects, as described in Section~5.2. Each commit of the dataset
+projects, as described in Section~4.6. Each commit of the dataset
 therefore has seven binary labels. The data used in the experiments
 consist of one record per commit with the project name, the commit
 identifier, the author timestamp, the fourteen metrics, the seven labels
-and the label arrival times described in Section~4.8.
+and the label arrival times described in Section~4.9.
 
 \section{Data Preparation}\label{data-preparation}
 
@@ -306,7 +350,7 @@ arrive within 30 days, but the median is 113 days and one tenth of the
 labels need more than four years. With the waiting period of 90 days
 that is commonly used in online JIT-SDP~{[}12{]}, 53.0\% of the defect
 labels arrive only after the waiting period has ended. As explained in
-Section~5.6, these commits are first presented to the learner as clean.
+Section~5.5, these commits are first presented to the learner as clean.
 
 \protect\phantomsection\label{tab:latency}
 \begin{longtable}[]{@{}lr@{}}
@@ -393,7 +437,7 @@ independent of SZZ with respect to which commits are defect-introducing,
 but not with respect to when this becomes known. The possible influence
 of the incomplete coverage is examined in Section~6.2.4, and the
 limitation is discussed with the other threats to validity in
-Section~9.2.
+Section~7.5.
 
 \section{Summary}\label{summary}
 
@@ -401,8 +445,8 @@ The study uses the JIT-Defects4J dataset with 27,319 commits from 21
 Apache Java projects, of which 8.54\% are defect-introducing according
 to reference labels that were derived from manually validated bug-fixing
 lines. Each commit is described by fourteen change metrics and carries
-seven labels: the reference label and the labels of six SZZ variants.
-For the online evaluation, the arrival time of each label was
-reconstructed from the dates of the bug-fixing commits. More than half
-of the defect labels arrive later than the usual waiting period of 90
-days.
+seven labels: the reference label and the labels of six SZZ variants,
+which were generated in this work with PySZZ. For the online evaluation,
+the arrival time of each label was reconstructed from the dates of the
+bug-fixing commits. More than half of the defect labels arrive later
+than the usual waiting period of 90 days.

@@ -1,6 +1,6 @@
-# Chapter 4: Dataset {#ch:data}
+# Chapter 4: Dataset and Data Collection {#ch:data}
 
-This chapter describes the dataset used in the study. It first states the requirements that the dataset has to satisfy and then describes the JIT-Defects4J dataset, the projects it contains, the reference labels, the change metrics and the data on the arrival time of the labels.
+This chapter describes the dataset used in the study. It first states the requirements that the dataset has to satisfy and then describes the JIT-Defects4J dataset, the projects it contains, the reference labels and the change metrics. It then explains how the labels of the six SZZ variants were generated and how the arrival time of each label was obtained.
 
 ## 4.1 Requirements
 
@@ -80,7 +80,7 @@ Table 4.1 lists the 21 projects. Sixteen of them are libraries of the Apache Co
 : Table 4.1: Projects of the JIT-Defects4J dataset. The last two columns give the number and the percentage of defect-introducing commits according to the reference labels.
 :::
 
-In total, 5,453 commits (20.0%) are marked as bug-fixing and 2,332 commits (8.54%) are defect-introducing according to the reference labels. The projects differ considerably in size and in the proportion of defect-introducing commits, as can be seen in Figure 4.1. The smallest project has 544 commits and the largest has 4,026. The number of defect-introducing commits ranges from 19 in commons-digester to 335 in commons-math, and the defect rate ranges from 1.8% to 19.3%. In every project the defect-introducing commits are a clear minority. Because of these differences, all comparisons in this work are made project by project and the results are then summarised over the projects (Section 5.9).
+In total, 5,453 commits (20.0%) are marked as bug-fixing and 2,332 commits (8.54%) are defect-introducing according to the reference labels. The projects differ considerably in size and in the proportion of defect-introducing commits, as can be seen in Figure 4.1. The smallest project has 544 commits and the largest has 4,026. The number of defect-introducing commits ranges from 19 in commons-digester to 335 in commons-math, and the defect rate ranges from 1.8% to 19.3%. In every project the defect-introducing commits are a clear minority. Because of these differences, all comparisons in this work are made project by project and the results are then summarised over the projects (Section 5.8).
 
 ![Figure 4.1: Number of commits and percentage of defect-introducing commits in each project. The dashed line marks the percentage in the whole dataset (8.54%).](fig_projects.png){#fig:projects}
 
@@ -129,25 +129,41 @@ Each commit is described by the fourteen change metrics proposed by Kamei et al.
 : Table 4.2: The fourteen change metrics used as features \[3\].
 :::
 
-The values of the metrics were taken from the dataset as published and were not recomputed. In this way the features are identical for all label sources, and differences between the results obtained with different labels cannot be caused by differences in feature extraction. Several of the metrics have strongly skewed distributions. The transformations applied to them are part of the prediction models and are described in Section 5.4.
+The values of the metrics were taken from the dataset as published and were not recomputed. In this way the features are identical for all label sources, and differences between the results obtained with different labels cannot be caused by differences in feature extraction. Several of the metrics have strongly skewed distributions. The transformations applied to them are part of the prediction models and are described in Section 5.3.
 
-## 4.6 Label Sets
+## 4.6 Generation of SZZ Labels {#sec:szz-generation}
 
-Besides the reference label, six further labels were attached to every commit, one for each SZZ variant of Table 2.1. They were generated in this work by running the variants on the repositories of the 21 projects, as described in Section 5.2. Each commit of the dataset therefore has seven binary labels. The data used in the experiments consist of one record per commit with the project name, the commit identifier, the author timestamp, the fourteen metrics, the seven labels and the label arrival times described in Section 4.8.
+The six SZZ variants of Table 2.1 were executed with PySZZ (version 2), the implementation released by Rosa et al. \[25\]. An existing implementation was preferred over writing a new one, because it has been used in earlier studies and its behaviour is documented. The configuration files supplied with the tool were used for each variant, with the following settings.
 
-## 4.7 Data Preparation
+- The filter that removes candidate commits made after the bug report date was switched off for all variants, because the dataset does not contain the dates of the bug reports.
+
+- For all variants except B-SZZ, commits that modify more than 20 files are ignored during the blame step. This is the default of the tool and is intended to skip very large commits such as mass reformatting.
+
+- MA-SZZ, R-SZZ and L-SZZ use the options of `git blame` that detect lines moved within a file and lines moved or copied from other files changed in the same commit.
+
+- RA-SZZ analyses only Java source files.
+
+The input of the tool is a list of bug-fixing commits. The 5,453 commits of the dataset whose FIX metric is set were used for this purpose. The same list was given to all six variants, so that the differences between the label sets come only from the variants and not from the selection of the bug-fixing commits.
+
+For every bug-fixing commit the tool returns the list of commits that the variant considers defect-introducing. These mappings were stored. A commit was then labelled as defect-introducing by a variant if it appears in the list of at least one bug-fixing commit, and as clean otherwise. The labels were joined with the dataset on the commit identifier. All 27,319 commits of the dataset received a label from each variant. Using the same set of commits for every variant is important, because precision and recall are not comparable between variants when they are computed on different subsets.
+
+## 4.7 Label Sets
+
+Besides the reference label, six further labels were attached to every commit, one for each SZZ variant of Table 2.1. They were generated in this work by running the variants on the repositories of the 21 projects, as described in Section 4.6. Each commit of the dataset therefore has seven binary labels. The data used in the experiments consist of one record per commit with the project name, the commit identifier, the author timestamp, the fourteen metrics, the seven labels and the label arrival times described in Section 4.9.
+
+## 4.8 Data Preparation
 
 The dataset is distributed in three files that correspond to the training, validation and test split used by its authors. These files were merged, since the present work uses its own evaluation settings. Duplicate records were removed on the combination of project and commit identifier. Within each project the commits were sorted by their author timestamp. This order defines the commit stream of the project and is used in all evaluation settings that depend on time.
 
 The repositories of the 21 projects were cloned from GitHub for two purposes: to run the SZZ variants and to obtain the dates of the bug-fixing commits. The outputs of both steps were stored as small derived files, so that the experiments on the prediction models can be repeated without the repositories.
 
-## 4.8 Label Arrival Times {#sec:latency-data}
+## 4.9 Label Arrival Times {#sec:latency-data}
 
 To evaluate an online learner realistically, it must be known when the label of each commit would have become available. For a defect-introducing commit this is the time at which its defect was fixed, because only then the commit can be identified as the origin of the defect.
 
 The arrival times were obtained as follows. The author date of each of the 5,453 bug-fixing commits was extracted from the repositories. Each SZZ variant produces a mapping from bug-fixing commits to the commits it considers defect-introducing. For a commit flagged by a variant, the arrival time of its label under that variant is the date of the earliest bug-fixing commit that is mapped to it. The verification latency of the commit is the difference between this date and the date of the commit itself.
 
-Table 4.3 summarises the latencies over all commits that are linked to at least one bug-fixing commit, and Figure 4.2 shows their distribution. The distribution is strongly skewed. About one third of the labels arrive within 30 days, but the median is 113 days and one tenth of the labels need more than four years. With the waiting period of 90 days that is commonly used in online JIT-SDP \[12\], 53.0% of the defect labels arrive only after the waiting period has ended. As explained in Section 5.6, these commits are first presented to the learner as clean.
+Table 4.3 summarises the latencies over all commits that are linked to at least one bug-fixing commit, and Figure 4.2 shows their distribution. The distribution is strongly skewed. About one third of the labels arrive within 30 days, but the median is 113 days and one tenth of the labels need more than four years. With the waiting period of 90 days that is commonly used in online JIT-SDP \[12\], 53.0% of the defect labels arrive only after the waiting period has ended. As explained in Section 5.5, these commits are first presented to the learner as clean.
 
 ::: {#tab:latency}
 | Statistic                             |      Value |
@@ -185,8 +201,8 @@ Table 4.4 gives the latency separately for each label source. The medians of mo
 : Table 4.4: Availability of arrival times and latency of the positive labels of each label source.
 :::
 
-The fact that the arrival times of the reference labels are derived from the SZZ mappings is a limitation of the study. The reference labels are independent of SZZ with respect to which commits are defect-introducing, but not with respect to when this becomes known. The possible influence of the incomplete coverage is examined in Section 6.2.4, and the limitation is discussed with the other threats to validity in Section 9.2.
+The fact that the arrival times of the reference labels are derived from the SZZ mappings is a limitation of the study. The reference labels are independent of SZZ with respect to which commits are defect-introducing, but not with respect to when this becomes known. The possible influence of the incomplete coverage is examined in Section 6.2.4, and the limitation is discussed with the other threats to validity in Section 7.5.
 
-## 4.9 Summary
+## 4.10 Summary
 
-The study uses the JIT-Defects4J dataset with 27,319 commits from 21 Apache Java projects, of which 8.54% are defect-introducing according to reference labels that were derived from manually validated bug-fixing lines. Each commit is described by fourteen change metrics and carries seven labels: the reference label and the labels of six SZZ variants. For the online evaluation, the arrival time of each label was reconstructed from the dates of the bug-fixing commits. More than half of the defect labels arrive later than the usual waiting period of 90 days.
+The study uses the JIT-Defects4J dataset with 27,319 commits from 21 Apache Java projects, of which 8.54% are defect-introducing according to reference labels that were derived from manually validated bug-fixing lines. Each commit is described by fourteen change metrics and carries seven labels: the reference label and the labels of six SZZ variants, which were generated in this work with PySZZ. For the online evaluation, the arrival time of each label was reconstructed from the dates of the bug-fixing commits. More than half of the defect labels arrive later than the usual waiting period of 90 days.

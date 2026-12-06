@@ -52,12 +52,16 @@ The thesis work is divided into four stages. The first stage consisted of the li
 
 The main contributions of the work reported here are the following.
 
-1.  A measurement of the label noise of six SZZ variants over the complete histories of 21 projects, against reference labels that do not come from SZZ. The false positive and false negative rates are reported separately for each variant (Chapter 6).
+1.  A measurement of the label noise of six SZZ variants over the complete histories of 21 projects, against reference labels that do not come from SZZ. The false positive and false negative rates are reported separately for each variant (Section 6.1).
 
-2.  A common experimental design that separates the effect of the label noise from the effect of the evaluation procedure, with 16,380 evaluation runs. It shows how much random cross-validation and scoring against the training labels raise the measured performance, and how much SZZ labels cost an online learner under verification latency (Chapter 6).
+2.  A common experimental design that separates the effect of the label noise from the effect of the evaluation procedure, with 16,380 evaluation runs. It shows how much random cross-validation and scoring against the training labels raise the measured performance, and how much SZZ labels cost an online learner under verification latency (Section 6.2).
 
-3.  An explanation of how the noise acts on an online learner, obtained by correcting one type of error at a time and by injecting noise at controlled levels. The learner weights defect labels by their number and not by their correctness, and for the published ORB the loss of genuine defect labels is the costly error (Chapter 7).
+3.  An explanation of how the noise acts on an online learner, obtained by correcting one type of error at a time and by injecting noise at controlled levels. The learner weights defect labels by their number and not by their correctness, and for the published ORB the loss of genuine defect labels is the costly error (Section 6.3).
 
-4.  An analysis of how the noise reaches an online learner: the wrong SZZ labels cannot be recognised individually, and the noise acts mainly by adding variance, which averaging over many labels removes (Chapter 8).
+4.  An analysis of how the noise reaches an online learner: the wrong SZZ labels cannot be recognised individually, and the noise acts mainly by adding variance, which averaging over many labels removes (Section 6.4.5).
 
-5.  A noise-aware online learner, NA-ORB, built on the published ORB with log-transformed change metrics and confidence damping of the training weight. In a test whose hypotheses were fixed in advance it is better than ORB on SZZ labels in both MCC and G-mean, and also on clean labels. Most of the gain comes from the log transform; damping adds a small gain that is larger on noisy labels than on clean ones (Chapter 8).
+5.  A noise-aware online learner, NA-ORB, built on the published ORB with log-transformed change metrics and confidence damping of the training weight. In a test whose hypotheses were fixed in advance it is better than ORB on SZZ labels in both MCC and G-mean, and also on clean labels. Most of the gain comes from the log transform; damping adds a small gain that is larger on noisy labels than on clean ones (Section 6.4).
+
+## 1.6 Organisation of the Report
+
+The rest of the report is organised as follows. Chapter 2 reviews the literature on defect prediction, the SZZ algorithm, label noise and online learning. Chapter 3 identifies the research gaps and states the objectives and the research questions. Chapter 4 describes the dataset and how the SZZ labels and the arrival times of the labels were obtained. Chapter 5 describes the methodology of the four studies. Chapter 6 presents their results, and Chapter 7 answers the research questions and discusses the threats to validity. Chapter 8 concludes the report and describes the remaining work.

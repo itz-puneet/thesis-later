@@ -1,8 +1,8 @@
-# Chapter 9: Conclusion and Future Work {#ch:conclusion}
+# Chapter 8: Conclusion and Future Work {#ch:conclusion}
 
-This chapter concludes the report. It summarises the work and its conclusions, discusses the threats to the validity of the results and describes the work that remains.
+This chapter concludes the report. It summarises the work and its conclusions and describes the work that remains.
 
-## 9.1 Conclusions
+## 8.1 Conclusions
 
 The thesis deals with the effect of the label noise introduced by the SZZ algorithm on just-in-time software defect prediction. Four studies were carried out on the JIT-Defects4J dataset, which contains 27,319 commits from 21 Apache Java projects and provides reference labels derived from manually validated bug-fixing lines.
 
@@ -16,7 +16,7 @@ In the fourth study, a noise-aware version of the published ORB, NA-ORB, was dev
 
 Taken together, the results show that the performance values obtained with the common experimental procedure are much higher than the values obtained under realistic conditions, and that the larger part of this difference is due to the evaluation procedure. The label noise nevertheless costs most of the performance that the online learner can achieve for four of the six variants. For this learner the costly part of the noise is the loss of genuine defect labels rather than the wrong ones. A learner that lowers the weight of doubtful labels helps a little, but it acts on the cheaper error, and the wrong labels cannot be recognised individually. A noise-aware learner will therefore have to work on the labels as a whole, and better labels still give a better model.
 
-All four research questions have thus been answered, and the three objectives of Chapter 3 have been achieved. Table 9.1 summarises the answers.
+All four research questions have thus been answered, and the three objectives of Chapter 3 have been achieved. Table 8.1 summarises the answers.
 
 ::: {#tab:answers}
 |  | Answer |
@@ -26,42 +26,14 @@ All four research questions have thus been answered, and the three objectives of
 | RQ3 | ORB weights defect labels by their number and its recent predictions, not by their correctness. For this learner the loss of genuine defect labels is the costly error; removing B-SZZ's false positives does not help. Verification latency reduces the sensitivity to label quality. |
 | RQ4 | In part. NA-ORB is better than the tuned published ORB on SZZ labels in both MCC (0.087 against 0.028) and G-mean (0.479 against 0.419) and also on clean labels. Most of this gain comes from the log transform, which is not specific to noise. Damping adds 0.007 MCC on SZZ labels, about twice its gain on clean labels, and helps against wrong defect labels but not missing ones. |
 
-: Table 9.1: Summary of the answers to the research questions.
+: Table 8.1: Summary of the answers to the research questions.
 :::
 
-## 9.2 Threats to Validity {#sec:threats}
-
-### 9.2.1 Construct validity
-
-The most important threat concerns the reference labels. They were obtained by applying blame to manually validated bug-fixing lines and are not a manual judgement about each commit. Errors of the blame step are shared by the reference labels and the SZZ labels and are not detected. The measured noise is therefore a lower bound. In addition, the set of bug-fixing commits given to the SZZ variants was taken from the FIX metric of the dataset and may not be identical to the set from which the reference labels were derived. A part of the disagreement between SZZ and the reference, in particular a part of the false negatives of B-SZZ, may be due to this difference and not to the algorithm.
-
-A second threat concerns the arrival times of the labels. The dataset does not provide the link between a defect-introducing commit and its fix, so the arrival times of the reference labels were taken from the SZZ mappings. For 32.2% of the reference defect-introducing commits no arrival time is available. The check with imputed arrival times (Section 6.2.4) did not change the conclusions, but the arrival times that are available may themselves contain errors. All results of the prequential setting are affected by this.
-
-A third point is the summary of the prequential measures. Neither the terminal nor the time-averaged value is an established standard for MCC. Both were reported, and the conclusions were checked for different fading factors. The check on the datasets of Cabral et al. uses their SZZ labels for scoring, because no reference labels exist for them, so it measures agreement with SZZ and not with the true defects.
-
-### 9.2.2 Internal validity
-
-The batch models are implementations configured for this work. The random forest model follows the design of JITLine but uses only the change metrics. ORB is the compiled release of its authors, run unchanged through an adapter that delivers the labels; the adapter bypasses only the release's own waiting queue, so that a label is not delayed twice. Run with its authors' own evaluation program and settings on their datasets, the release gives G-mean values about 0.02 below those reported in their paper on nine of ten datasets, with the same ordering of the datasets; the cause could not be established from the published material. NA-ORB is a subclass of the release that gives exactly the release's predictions when its parts are switched off, which was checked on every stream.
-
-The hyperparameters of the batch models were not tuned for each label source. The settings of ORB (tuned) and of NA-ORB were chosen on three projects that were not used for reporting. Three projects are a weak basis for such choices. To reduce the risk of errors in the data processing, the consistency of the labels used for training with the labels analysed in the first study is checked automatically before the experiments are run.
-
-### 9.2.3 External validity
-
-The study uses 21 projects that are all written in Java and belong to the Apache Software Foundation, sixteen of them to the Apache Commons family. The results may not hold for projects in other languages, for industrial projects or for much larger projects. The restriction to this dataset is due to the need for reference labels at the level of commits, which are not available for other JIT-SDP datasets. The dataset excludes changes that only delete code, so defects introduced in this way are not covered. Only the fourteen change metrics were used as features.
-
-The mechanism identified in Chapter 7 concerns learners whose training weights depend on the class proportions and their recent predictions. NA-ORB was tested on 18 projects that had been used earlier in this work, although its settings were selected elsewhere; its performance on new projects with reference labels is not known.
-
-### 9.2.4 Conclusion validity
-
-The statistical unit is the project, and there are 21 projects, or 18 in Chapter 8. Differences below about 0.03 MCC cannot be detected reliably with this number. Non-significant results in this report should therefore not be read as evidence that there is no effect, except where a test of equivalence was made.
-
-The analyses of Chapters 6 and 7 were exploratory. The comparisons and their grouping into families were decided while the results were examined. To account for this, the correction for multiple comparisons was applied over all tests of each study, and the main conclusions rest on the results that remain significant after this correction. The test of NA-ORB was fixed before it was run, and the analyses decided afterwards, including the separation of its two parts, are reported as exploratory. The gain of damping in MCC on real SZZ labels (0.007) is below the size that 18 projects can detect reliably. All means are unweighted over the projects, which differ in size. The check without the small projects showed that the main results of Chapter 6 do not depend on them.
-
-## 9.3 Future Work {#sec:future}
+## 8.2 Future Work {#sec:future}
 
 The four research questions have been answered on the projects of JIT-Defects4J. The following work remains.
 
-**A part that treats the noise.** Most of the gain of NA-ORB is not specific to noise, and damping, the part that responds to the labels, acts on the cheaper error. The analysis of Section 8.8 shows that the wrong labels cannot be recognised individually and that the noise harms an online learner mainly through variance. The next stage will therefore examine parts that combine the labels of many commits, for example by averaging each label with the labels of similar commits, more strongly the noisier the source of the labels is. Such a part needs an estimate of the noise rates of the label source, and it will have to be judged against ORB-L, so that the gain of the log transform is not counted as noise handling.
+**A part that treats the noise.** Most of the gain of NA-ORB is not specific to noise, and damping, the part that responds to the labels, acts on the cheaper error. The analysis of Section 6.4.5 shows that the wrong labels cannot be recognised individually and that the noise harms an online learner mainly through variance. The next stage will therefore examine parts that combine the labels of many commits, for example by averaging each label with the labels of similar commits, more strongly the noisier the source of the labels is. Such a part needs an estimate of the noise rates of the label source, and it will have to be judged against ORB-L, so that the gain of the log transform is not counted as noise handling.
 
 **Missing defect labels.** For this learner the missing defect labels are the costly error. Methods that supply the learner with the defect labels SZZ misses, or that model how the error rates of SZZ depend on the commit, remain to be developed.
 
