@@ -245,15 +245,16 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
 
   // ================================================================ contents
   {
+    // the MTP II deck follows the chapters of the MTP II report
     const items = full
-      ? ["Overview", "Motivation", "Related Works", "Research Gaps", "Objectives and Research Questions", "Dataset", "Methodology", "Results: Label Quality and Impact (RQ1, RQ2)", "Mechanism of the Noise Effect (RQ3)", "Noise-Aware Online Learner (RQ4)", "Conclusion and Future Work", "Timeline", "References"]
+      ? ["Introduction", "Literature Review", "Research Gaps, Objectives and Research Questions", "Dataset and Data Collection", "Methodology", "Results", "Discussion", "Conclusion and Future Work", "Timeline", "References"]
       : ["Overview", "Motivation", "Related Works", "Research Gaps", "Objectives and Research Questions", "Dataset", "Proposed Methodology", "References"];
     const s = newSlide("CONTENT", "Contents");
-    s.addText(bulletRuns(items, { numbered: true, gap: full ? 2 : 6 }), { placeholder: "body", fontSize: full ? 14.5 : 17 });
+    s.addText(bulletRuns(items, { numbered: true, gap: full ? 4 : 6 }), { placeholder: "body", fontSize: full ? 16 : 17 });
   }
 
-  // ================================================================ overview
-  startSection("Overview and motivation");
+  // ================================================================ introduction
+  startSection(full ? "Introduction" : "Overview and motivation");
   bulletSlide("Overview", [
     `Just-in-time software defect prediction (JIT-SDP) predicts, at commit time, whether a code change is likely to introduce a defect, so that review and testing effort can be directed to risky changes ${c("kamei")}.`,
     "The models are trained on past commits. Each commit is described by change metrics and is labelled as clean or defect-introducing.",
@@ -276,10 +277,11 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     "It is therefore not known how much SZZ label noise costs a model that is evaluated in a realistic setting.",
   ], { fontSize: 16 });
 
-  // ================================================================ related works
-  startSection("Related works");
+  // ================================================================ literature review
+  const litTitle = full ? "Literature Review" : "Related Works";
+  startSection(full ? "Literature review" : "Related works");
   {
-    const s = newSlide("TITLE_ONLY", "Related Works - 1");
+    const s = newSlide("TITLE_ONLY", litTitle + " - 1");
     ruledTable(s, ["Title", "Author", "Dataset", "Key Takeaways"], [
       [`When Do Changes Induce Fixes? (2005) ${c("sliwerski")}`, "Jacek Śliwerski", "Mozilla and Eclipse", "Proposes the SZZ algorithm: lines changed by a bug fix are traced back with annotate (blame) to find the bug-introducing changes"],
       [`A Framework for Evaluating the Results of the SZZ Approach for Identifying Bug-Introducing Changes (2017) ${c("dacosta")}`, "Daniel A. da Costa", "Ten open-source projects", "Criteria for evaluating SZZ implementations; proposes MA-SZZ, which ignores meta-changes"],
@@ -289,7 +291,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     ], [2.9, 1.45, 2.1, 2.75], 0.4, 0.92, 10.5);
   }
   {
-    const s = newSlide("TITLE_ONLY", "Related Works - 2");
+    const s = newSlide("TITLE_ONLY", litTitle + " - 2");
     ruledTable(s, ["Title", "Author", "Dataset", "Key Takeaways"], [
       [`A Large-Scale Empirical Study of Just-in-Time Quality Assurance (2013) ${c("kamei")}`, "Yasutaka Kamei", "Six open-source and five commercial projects", "14 change metrics in five groups; 68% accuracy and 64% recall with logistic regression"],
       [`Are Fix-Inducing Changes a Moving Target? (2018) ${c("mcintosh")}`, "Shane McIntosh", "Qt and OpenStack (37,524 changes)", "Properties of fix-inducing changes change over time; models lose predictive power as they age"],
@@ -300,7 +302,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
   }
 
   // ================================================================ gaps, RQs, objectives
-  startSection("Research gaps and objectives");
+  startSection(full ? "Research gaps, objectives and research questions" : "Research gaps and objectives");
   bulletSlide("Research Gaps", [
     "Noise of SZZ labels not measured over complete project histories",
     "Models tested against the same labels on which they are trained",
@@ -323,9 +325,9 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
   ], { fontSize: 16 });
 
   // ================================================================ dataset
-  startSection("Dataset and methodology");
+  startSection(full ? "Dataset and data collection" : "Dataset and methodology");
   {
-    const s = newSlide("TITLE_ONLY", "Dataset");
+    const s = newSlide("TITLE_ONLY", full ? "Dataset and Data Collection" : "Dataset");
     const items = [
       `JIT-Defects4J ${c("ni")}: 27,319 commits from 21 Apache Java projects (2001 to 2019)`,
       "2,332 commits (8.54%) are defect-introducing; 5,453 commits are bug-fixing",
@@ -333,13 +335,13 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       `Features: the 14 change metrics of Kamei et al. ${c("kamei")}`,
     ];
     if (full) {
-      items.push("Seven labels per commit: reference label and six SZZ variants");
+      items.push("SZZ labels: six variants (B-, AG-, MA-, L-, R- and RA-SZZ) run with PySZZ on the same 5,453 bug-fixing commits, giving seven labels per commit");
       items.push("Label arrival times taken from the dates of the bug-fixing commits (median delay 113 days)");
     } else {
       items.push("Selected because its labels do not come from the SZZ variants under study");
       items.push("SZZ labels and label arrival times will be added in MTP II");
     }
-    bulletBox(s, items, { x: 0.35, y: 0.85, w: 5.0, h: 4.3 }, 14.5);
+    bulletBox(s, items, { x: 0.35, y: 0.85, w: 5.0, h: 4.3 }, full ? 14 : 14.5);
     figure(s, "projects", 5.55, 1.0, 4.15, 1.296, "Commits and defect rate of each project");
   }
 
@@ -363,22 +365,18 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
     }
   } else {
     // ============================================================== methodology (MTP II deck)
+    startSection("Methodology");
     {
       const s = newSlide("TITLE_ONLY", "Methodology");
       figure(s, "approach", 0.9, 1.05, 8.2, 2.545, "Overview of the work and the research question answered by each study", 8.6);
     }
-    bulletSlide("Methodology", [
-      [{ text: "SZZ labels: ", bold: true }, { text: "six variants (B-, AG-, MA-, L-, R- and RA-SZZ) run with PySZZ on the same 5,453 bug-fixing commits" }],
+    bulletSlide("Methodology: Label Quality and Impact (RQ1, RQ2)", [
       [{ text: "Label quality: ", bold: true }, { text: "precision, recall, false-alarm rate ρ₀, miss rate ρ₁ and Cohen's κ against the reference labels" }],
       [{ text: "Models: ", bold: true }, { text: `LApredict (logistic regression on lines added) ${c("zeng")}, a JITLine-based random forest with SMOTE ${c("pornprasit")}, and ORB in its authors' published implementation ${c("cabral")}` }],
       [{ text: "Scoring: ", bold: true }, { text: "against the held-out reference labels, and against the training labels (self-scoring) for comparison" }],
       [{ text: "Statistics: ", bold: true }, { text: "paired by project (n = 21), Wilcoxon signed-rank test, Hodges-Lehmann estimate with bootstrap confidence interval, Holm correction over all 74 tests" }],
       [{ text: "Scale: ", bold: true }, { text: "3 models, 7 label sources, 4 evaluation settings, 10 seeds, 16,380 runs" }],
-    ], { fontSize: 15, gap: 5 });
-    {
-      const s = newSlide("TITLE_ONLY", "Methodology: Evaluation Settings");
-      figure(s, "settings", 1.35, 0.88, 7.3, 1.987, "Evaluation settings. Commits of a project are ordered by time from left to right", 8.6);
-    }
+    ], { fontSize: 15.5, gap: 6 });
     {
       // results/published_orb/run_46832071336/replication.csv; paper values from Table II of the ORB paper.
       // Differences are taken between the rounded values shown, so that each row adds up.
@@ -404,6 +402,28 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
         "NA-ORB is built on this release and gives its predictions exactly when its parts are off; both run with the same code, data and evaluation, so the comparison does not depend on this gap",
       ], { x: 4.85, y: 0.85, w: 4.9, h: 4.35 }, 12.5);
     }
+    {
+      const s = newSlide("TITLE_ONLY", "Methodology: Evaluation Settings");
+      figure(s, "settings", 1.35, 0.88, 7.3, 1.987, "Evaluation settings. Commits of a project are ordered by time from left to right", 8.6);
+    }
+    bulletSlide("Methodology: Mechanism of the Noise Effect (RQ3)", [
+      [{ text: "Repair: ", bold: true }, { text: "the B-SZZ labels are corrected with the reference labels, one type of error at a time: all 6,565 false positives removed, or all 837 false negatives restored" }],
+      [{ text: "Noise injection: ", bold: true }, { text: "5% to 30% of the reference labels flipped, with the error mix of B-SZZ, RA-SZZ or L-SZZ, or symmetric; without delay, with a fixed 90-day delay, and with realistic delay" }],
+      [{ text: "Recorded: ", bold: true }, { text: "the training weight that ORB gives to each defect label, through a subclass that leaves its predictions unchanged" }],
+      [{ text: "Statistics: ", bold: true }, { text: "21 projects, 10 seeds, Wilcoxon test with Holm correction; test of equivalence (TOST) with a margin of ±0.02 MCC" }],
+    ], { fontSize: 15, gap: 5 });
+    bulletSlide("Methodology: Noise-Aware Online Learner (RQ4)", [
+      [{ text: "Requirements (from RQ3): ", bold: true }, { text: "do not remove defect labels, make better use of the labels the learner receives, and do not lose performance on clean labels" }],
+      [{ text: "ORB (tuned): ", bold: true }, { text: "the published ORB tuned to this data with its authors' own grid search (729 + 12 settings): window 50, threshold 0.3, 40 trees" }],
+      [{ text: "ORB-L: ", bold: true }, { text: "ORB (tuned) with log-transformed change metrics; run alongside to separate the two parts of NA-ORB" }],
+      [{ text: "Development: ", bold: true }, { text: "all settings chosen on 3 tuning projects, by a rule fixed in advance" }],
+      [{ text: "Registered test: ", bold: true }, { text: "18 other projects, 10 seeds; NA-ORB must beat ORB (tuned) on SZZ labels in both MCC and G-mean, and not be worse on clean labels" }],
+    ], { fontSize: 14.5, gap: 5 });
+    bulletSlide("Methodology: NA-ORB, Log Transform and CSO (RQ4)", [
+      [{ text: "Log transform: ", bold: true }, { text: "sign(x) log(1 + |x|) of the 13 numeric metrics; on the raw scale 94% of commits lie below the first split point the trees consider for LA" }],
+      [{ text: "Confidence-scaled oversampling (CSO): ", bold: true }, { text: "training weight k becomes 1 + (k − 1) × c, where c compares the model's support for the label with the recent average for that class; doubtful labels are learned about once instead of many times, none is removed" }],
+      [{ text: "Development: ", bold: true }, { text: "rescue of clean-labelled commits and a limit on the training weight did not help on the published ORB; log transform with CSO was selected" }],
+    ], { fontSize: 15, gap: 6 });
 
     // ============================================================== results
     startSection("Results");
@@ -471,7 +491,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       ], { x: 6.5, y: 0.9, w: 3.25, h: 4.1 }, 14);
     }
     {
-      const s = newSlide("TITLE_ONLY", "Results: Combined View");
+      const s = newSlide("TITLE_ONLY", "Results: Combined View (RQ2)");
       figure(s, "ladder", 0.3, 0.95, 5.3, 1.548, "MCC under increasingly realistic conditions");
       bulletBox(s, [
         "Common practice (JITLine, B-SZZ labels, k-fold, self-scored): 0.413",
@@ -482,16 +502,8 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       ], { x: 5.8, y: 0.9, w: 3.95, h: 4.1 }, 14.5);
     }
 
-    // ============================================================== mechanism (RQ3)
-    startSection("Mechanism of the noise effect");
-    bulletSlide("RQ3: Design of the Experiments", [
-      [{ text: "Repair: ", bold: true }, { text: "the B-SZZ labels are corrected with the reference labels, one type of error at a time: all 6,565 false positives removed, or all 837 false negatives restored" }],
-      [{ text: "Noise injection: ", bold: true }, { text: "5% to 30% of the reference labels flipped, with the error mix of B-SZZ, RA-SZZ or L-SZZ, or symmetric; without delay, with a fixed 90-day delay, and with realistic delay" }],
-      [{ text: "Recorded: ", bold: true }, { text: "the training weight that ORB gives to each defect label, through a subclass that leaves its predictions unchanged" }],
-      [{ text: "Statistics: ", bold: true }, { text: "21 projects, 10 seeds, Wilcoxon test with Holm correction; test of equivalence (TOST) with a margin of ±0.02 MCC" }],
-    ], { fontSize: 15, gap: 5 });
     {
-      const s = newSlide("TITLE_ONLY", "RQ3: Repairing the B-SZZ Labels");
+      const s = newSlide("TITLE_ONLY", "Results: Repairing the B-SZZ Labels (RQ3)");
       figure(s, "repair", 0.6, 0.9, 8.8, 2.949, "MCC and G-mean of ORB after repairing the B-SZZ labels (21 projects)");
       bulletBox(s, [
         "Removing all 6,565 false positives does not raise MCC (estimate -0.001, better in 8 of 21) and lowers G-mean (0.473 to 0.406)",
@@ -499,7 +511,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       ], { x: 0.45, y: 4.3, w: 9.1, h: 0.95 }, 13.5);
     }
     {
-      const s = newSlide("TITLE_ONLY", "RQ3: Injected Noise and the Training Weight");
+      const s = newSlide("TITLE_ONLY", "Results: Injected Noise and the Training Weight (RQ3)");
       figure(s, "weight", 0.3, 0.95, 4.9, 1.576, "Training weight of defect labels against their number");
       bulletBox(s, [
         "MCC lost per 10% of flipped labels (90-day delay): FN-heavy 0.050, FP-heavy 0.009, symmetric 0.006",
@@ -507,28 +519,8 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
         "Verification delay flattens the response to label quality",
       ], { x: 5.4, y: 0.85, w: 4.35, h: 4.3 }, 13.5);
     }
-    bulletSlide("RQ3: Answer", [
-      "ORB weights defect labels by how many arrive and how often it predicts defects, not by whether they are correct.",
-      "For the published ORB the loss of genuine defect labels is the costly error; wrong defect labels cost little and keep the defect recall up.",
-      "The real variants differ in several properties at once, so no single property explains all of their losses.",
-      [{ text: "Requirements for RQ4: ", bold: true }, { text: "do not remove defect labels, make better use of the labels the learner receives, and do not lose performance on clean labels." }],
-    ], { fontSize: 15.5 });
-
-    // ============================================================== noise-aware learner (RQ4)
-    startSection("Noise-aware online learner");
-    bulletSlide("RQ4: Baselines and Protocol", [
-      [{ text: "ORB (tuned): ", bold: true }, { text: "the published ORB tuned to this data with its authors' own grid search (729 + 12 settings): window 50, threshold 0.3, 40 trees" }],
-      [{ text: "ORB-L: ", bold: true }, { text: "ORB (tuned) with log-transformed change metrics; run alongside to separate the two parts of NA-ORB" }],
-      [{ text: "Development: ", bold: true }, { text: "all settings chosen on 3 tuning projects, by a rule fixed in advance" }],
-      [{ text: "Registered test: ", bold: true }, { text: "18 other projects, 10 seeds; NA-ORB must beat ORB (tuned) on SZZ labels in both MCC and G-mean, and not be worse on clean labels" }],
-    ], { fontSize: 15, gap: 5 });
-    bulletSlide("RQ4: NA-ORB: Log Transform and CSO", [
-      [{ text: "Log transform: ", bold: true }, { text: "sign(x) log(1 + |x|) of the 13 numeric metrics; on the raw scale 94% of commits lie below the first split point the trees consider for LA" }],
-      [{ text: "Confidence-scaled oversampling (CSO): ", bold: true }, { text: "training weight k becomes 1 + (k − 1) × c, where c compares the model's support for the label with the recent average for that class; doubtful labels are learned about once instead of many times, none is removed" }],
-      [{ text: "Development: ", bold: true }, { text: "rescue of clean-labelled commits and a limit on the training weight did not help on the published ORB; log transform with CSO was selected" }],
-    ], { fontSize: 15, gap: 6 });
     {
-      const s = newSlide("TITLE_ONLY", "RQ4: Registered Results of NA-ORB");
+      const s = newSlide("TITLE_ONLY", "Results: Registered Test of NA-ORB (RQ4)");
       ruledTable(s, ["Test (six SZZ variants)", "NA-ORB", "Other", "Difference", "Projects", "p (Holm)"], [
         ["P1: MCC vs ORB (tuned)", "0.087", "0.028", "+0.057", "17/18", "< 0.001"],
         ["P2: G-mean vs ORB (tuned)", "0.479", "0.419", "+0.059", "16/18", "< 0.001"],
@@ -541,14 +533,14 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       ], { x: 0.45, y: 2.4, w: 9.1, h: 1.6 }, 15);
     }
     {
-      const s = newSlide("TITLE_ONLY", "RQ4: Results by Label Source");
+      const s = newSlide("TITLE_ONLY", "Results: NA-ORB by Label Source (RQ4)");
       figure(s, "models", 1.55, 0.86, 6.9, 1.965, "MCC and G-mean of ORB (tuned), ORB-L and NA-ORB (18 test projects)");
       bulletBox(s, [
         "NA-ORB is better than ORB (tuned) for every SZZ variant; most of the distance comes from the log transform",
       ], { x: 0.45, y: 4.85, w: 9.1, h: 0.4 }, 13);
     }
     {
-      const s = newSlide("TITLE_ONLY", "RQ4: Where the Gain Comes From");
+      const s = newSlide("TITLE_ONLY", "Results: Where the Gain Comes From (RQ4)");
       ruledTable(s, ["Part (exploratory)", "Labels", "MCC", "Projects", "p"], [
         ["Log transform (ORB-L vs ORB (tuned))", "SZZ", "+0.046", "18/18", "< 0.001"],
         ["CSO (NA-ORB vs ORB-L)", "SZZ", "+0.007", "13/18", "0.009"],
@@ -561,7 +553,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       ], { x: 0.45, y: 2.1, w: 9.1, h: 2.4 }, 14.5);
     }
     {
-      const s = newSlide("TITLE_ONLY", "RQ4: Under Injected Noise (Exploratory)");
+      const s = newSlide("TITLE_ONLY", "Results: NA-ORB under Injected Noise (RQ4, Exploratory)");
       ruledTable(s, ["Profile (realistic delay)", "NA-ORB vs ORB (tuned)", "Log transform", "CSO", "CSO p (Holm)"], [
         ["FP-heavy", "+0.039", "+0.028", "+0.009", "0.046"],
         ["Intermediate", "+0.038", "+0.029", "+0.007", "0.08"],
@@ -575,7 +567,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       ], { x: 0.45, y: 2.45, w: 9.1, h: 2.2 }, 14.5);
     }
     {
-      const s = newSlide("TITLE_ONLY", "RQ4: On the Datasets of ORB's Authors (Exploratory)");
+      const s = newSlide("TITLE_ONLY", "Results: Datasets of ORB's Authors (RQ4, Exploratory)");
       figure(s, "authors", 0.6, 0.9, 8.8, 2.946, "MCC and G-mean of ORB, ORB (tuned) and NA-ORB on the ten datasets of Cabral et al., scored with their SZZ labels");
       bulletBox(s, [
         "NA-ORB beats ORB at its authors' own settings: MCC 0.322 vs 0.245 (10/10), G-mean 0.647 vs 0.599 (9/10)",
@@ -583,8 +575,8 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       ], { x: 0.45, y: 4.3, w: 9.1, h: 0.95 }, 13);
     }
     {
-      const s = newSlide("TITLE_ONLY", "RQ4: How the Noise Reaches the Learner (Tuning Projects)");
-      ruledTable(s, ["Can a wrong SZZ defect label be recognised?", "AUC"], [
+      const s = newSlide("TITLE_ONLY", "Results: How the Noise Reaches the Learner (RQ4)");
+      ruledTable(s, ["Can a wrong SZZ defect label be recognised? (3 tuning projects)", "AUC"], [
         ["From the change metrics", "0.56"],
         ["From the size metrics", "0.60"],
         ["From agreement of the six variants", "0.51"],
@@ -600,13 +592,35 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
         "The noise acts mainly by adding variance: the next stage looks at combining the labels of many commits",
       ], { x: 0.45, y: 3.0, w: 9.1, h: 2.2 }, 13.5);
     }
-    bulletSlide("RQ4: Answer and Limits", [
+
+    // ============================================================== discussion
+    startSection("Discussion");
+    bulletSlide("Discussion: Answers to RQ1 and RQ2", [
+      [{ text: "RQ1: ", bold: true }, { text: "all six variants disagree strongly with the reference (precision at most 0.272, κ at most 0.202) but agree with one another (κ up to 0.93); the refinements of SZZ moved errors from false positives to false negatives more than they removed them" }],
+      `Precision is lower than reported by Rosa et al. (about 0.39 to 0.66) ${c("rosa")} because every commit is scored here, and the reference labels also come from blame: the values measure disagreement, not an absolute error rate`,
+      [{ text: "RQ2: ", bold: true }, { text: "in the realistic online setting four variants leave ORB almost none of its 0.069 MCC; B-SZZ costs nothing" }],
+      "The evaluation procedure matters more than the label source: random k-fold (+0.137) and self-scoring (up to +0.230) can hide or reverse the differences between label sources and models",
+      "Limits: low absolute performance, and the cause of the online loss is not shown by this study (taken up in RQ3)",
+    ], { fontSize: 14.5, gap: 5 });
+    bulletSlide("Discussion: Answer to RQ3", [
+      "ORB weights defect labels by how many arrive and how often it predicts defects, not by whether they are correct.",
+      "For the published ORB the loss of genuine defect labels is the costly error; wrong defect labels cost little and keep the defect recall up.",
+      "The real variants differ in several properties at once, so no single property explains all of their losses.",
+      "Limits: the repairs use the reference labels, so they show what would be gained if the errors were known; the mechanism holds for learners weighted like OOB and ORB.",
+    ], { fontSize: 15.5 });
+    bulletSlide("Discussion: Answer to RQ4 and Limits", [
       [{ text: "Answer: ", bold: true }, { text: "in part. NA-ORB beats the tuned published ORB on SZZ labels (MCC 0.087 vs 0.028, G-mean 0.479 vs 0.419) and on clean labels" }],
       "Most of the gain is the log transform, which is not specific to noise; CSO adds a small, noise-related gain",
       "CSO acts on the cheaper error (wrong defect labels), not on missing defect labels",
       "Settings chosen on only 3 projects; the 18 test projects were used earlier in this work",
       "Still a weak predictor in absolute terms (MCC 0.087 on SZZ labels)",
     ], { fontSize: 15, gap: 5 });
+    bulletSlide("Threats to Validity", [
+      [{ text: "Construct: ", bold: true }, { text: "the reference labels are derived with blame from validated fix lines, so errors of blame are shared and the measured noise is a lower bound; 32.2% of the reference defect labels have no arrival time (imputing them did not change the conclusions)" }],
+      [{ text: "Internal: ", bold: true }, { text: "the published ORB gives G-mean about 0.02 below its paper, for a reason not found; NA-ORB gives exactly its predictions when its parts are off; settings chosen on three projects" }],
+      [{ text: "External: ", bold: true }, { text: "21 Apache Java projects, 16 of them from Apache Commons, and only change metrics; NA-ORB not yet tested on new projects" }],
+      [{ text: "Conclusion: ", bold: true }, { text: "18 to 21 projects cannot reliably detect differences below about 0.03 MCC; RQ1 to RQ3 were exploratory, with Holm correction over all tests; only the test of NA-ORB was fixed in advance" }],
+    ], { fontSize: 14.5, gap: 6 });
 
     // ============================================================== conclusion
     startSection("Conclusion and future work");
@@ -622,10 +636,8 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       [{ text: "A part that treats the noise: ", bold: true }, { text: "combine the labels of many similar commits, more strongly the noisier the source; judged against ORB-L" }],
       [{ text: "Missing defect labels: ", bold: true }, { text: "supply the defect labels SZZ misses, the costly error for ORB" }],
       [{ text: "New projects: ", bold: true }, { text: "repeat the registered test of NA-ORB on projects not used so far, if reference labels can be obtained for them" }],
-      [{ text: "Published results: ", bold: true }, { text: "ask the authors why their release gives a lower G-mean than their paper (0.611 against 0.630)" }],
       [{ text: "Further directions: ", bold: true }, { text: "effort-aware measures and other online learners" }],
-      [{ text: "Thesis: ", bold: true }, { text: "write the thesis" }],
-    ], { fontSize: 15.5 });
+    ], { fontSize: 16.5 });
   }
 
   // ================================================================ timeline (MTP II deck only)
@@ -697,7 +709,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
   });
   await buildDeck({
     stage: 2,
-    total: 39,
+    total: 41,
     refKeys: ["cabral", "dacosta", "falessi", "fan", "herbold", "kamei", "mcintosh", "ni", "pornprasit", "rosa", "sliwerski", "wang", "zeng"],
     out: path.join(ROOT, "MTP 2", "presentation", "mtp2_presentation.pptx"),
   });
