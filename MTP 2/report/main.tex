@@ -168,13 +168,13 @@ published implementation of this learner, ORB, weights defect labels by their
 number and not by their correctness, and for it the missed defects are the
 costly error: noise made mainly of missed defects reduces the MCC four to six
 times as fast as noise made mainly of false positives. A noise-aware version,
-NA-ORB, gives the learner log-transformed change metrics and lowers the
-training weight of labels that the model supports less than usual. In a test
+NA-ORB, gives the learner log-transformed change metrics and scales down the
+oversampling of labels that the model supports less than usual. In a test
 whose hypotheses were fixed in advance, NA-ORB is better than ORB tuned to this
 data on SZZ labels in both MCC (0.087 against 0.028) and G-mean (0.479 against
 0.419). Most of this gain comes from the log transform, which also helps on
-clean labels; the damping of the training weight adds a small gain (0.007 MCC)
-that is about twice as large on SZZ labels. Wrong SZZ labels cannot be
+clean labels; this confidence-scaled oversampling adds a small gain (0.007
+MCC) that is about twice as large on SZZ labels. Wrong SZZ labels cannot be
 recognised individually (AUC at most 0.60), and the noise harms the learner
 mainly by adding variance.
 
@@ -198,6 +198,7 @@ AG-SZZ & Annotation Graph SZZ \\
 AUC & Area Under the ROC Curve \\
 B-SZZ & Basic SZZ (the original algorithm) \\
 CI & Confidence Interval \\
+CSO & Confidence-Scaled Oversampling (part of NA-ORB) \\
 FN, FP & False Negative, False Positive \\
 HL & Hodges--Lehmann estimate \\
 JIT-SDP & Just-In-Time Software Defect Prediction \\
@@ -460,10 +461,11 @@ labels cannot be recognised individually, and the noise acts mainly by adding
 variance, which averaging over many labels removes
 (Section~\ref{sec:na-diagnosis}).
 \item A noise-aware online learner, NA-ORB, built on the published ORB with
-log-transformed change metrics and confidence damping of the training weight.
+log-transformed change metrics and confidence-scaled oversampling (CSO), which
+scales the training weight of each label by the model's confidence in it.
 In a test whose hypotheses were fixed in advance it is better than ORB on SZZ
 labels in both MCC and G-mean, and also on clean labels. Most of the gain
-comes from the log transform; damping adds a small gain that is larger on
+comes from the log transform; CSO adds a small gain that is larger on
 noisy labels than on clean ones (Section~\ref{sec:res-na}).
 \end{enumerate}
 
@@ -2319,8 +2321,9 @@ not know in advance how noisy the labels are.
 \end{enumerate}
 
 The model developed here, NA-ORB, adds two parts to the published learner:
-log-transformed change metrics and a damping of the training weight of labels
-that the model supports less than usual (Section~\ref{sec:na-first}). This
+log-transformed change metrics and confidence-scaled oversampling (CSO), which
+reduces the training weight of labels that the model supports less than usual
+(Section~\ref{sec:na-first}). This
 section describes the protocol of the study, how ORB was tuned to the data and
 how the parts of NA-ORB were selected. The results are given in
 Section~\ref{sec:res-na}; they include a separation of the contributions of
@@ -2369,7 +2372,7 @@ ORB (tuned) & The published learner with settings selected by its authors' grid
 search on the tuning projects (Section~\ref{sec:na-tuning}) \\
 ORB-L & ORB (tuned) with log-transformed change metrics
 (Section~\ref{sec:na-first}); used to separate the two parts of NA-ORB \\
-NA-ORB & ORB-L with confidence damping of the training weights; the model
+NA-ORB & ORB-L with confidence-scaled oversampling (CSO); the model
 proposed in this report (Section~\ref{sec:na-first}) \\
 \bottomrule
 \end{tabularx}
@@ -2401,7 +2404,7 @@ the same change metrics as three earlier clean commits, so the safety
 mechanism never acts. On the tuning projects, the tuning raised the mean MCC
 on SZZ labels from 0.021 to 0.044 and the G-mean from 0.385 to 0.399.
 
-\subsection{NA-ORB: Log Transform and Damping}\label{sec:na-first}
+\subsection{NA-ORB: Log Transform and Confidence-Scaled Oversampling}\label{sec:na-first}
 
 The model is a subclass of the published learner. It reimplements only the
 training step, following the compiled code of the release, and adds optional
@@ -2425,7 +2428,7 @@ The same transform of all metrics except FIX is standard in JIT-SDP since
 Kamei et al.~\cite{kamei2013jit}, but the published ORB does not use it. The
 part is not specific to noise.
 
-\paragraph{Confidence damping.} For a training example $(x, y)$, let $p_1$ be
+\paragraph{Confidence-scaled oversampling (CSO).} For a training example $(x, y)$, let $p_1$ be
 the probability of the defect class given by the ensemble just before the
 example is learned, and let $p_y = p_1$ if $y = 1$ and $p_y = 1 - p_1$ if
 $y = 0$. For each class, the values $p_y$ of the last $W$ examples with that
@@ -2439,14 +2442,16 @@ It compares how strongly the model supports this label with the recent
 average for the same class; until 30 examples of a class have been seen,
 $c = 1$. A ratio to the class average is used instead of a fixed threshold
 because the defect class is rare, so the model gives low probabilities to
-almost all commits, including the defect-inducing ones. Damping replaces the
-training weight $k \ge 1$ of ORB by
+almost all commits, including the defect-inducing ones. CSO replaces the
+training weight $k \ge 1$ of ORB, which results from its oversampling and
+boosting, by
 \begin{equation}
 w = 1 + (k - 1)\, c,
-\label{eq:damping}
+\label{eq:cso}
 \end{equation}
-so that a label with full confidence is learned as in ORB and a doubtful label
-about once instead of many times. No label is removed, in line with the first
+so that the extra weight $k - 1$ is scaled by the confidence of the label: a
+label with full confidence is learned as in ORB and a doubtful label about
+once instead of many times. No label is removed, in line with the first
 requirement above. It is an online counterpart of
 confident learning~\cite{northcutt2021confident}, which also compares the
 predicted probability of the given label with a per-class average.
@@ -2459,7 +2464,7 @@ Equation~\ref{eq:confidence}; $\lambda$ and $OBF$ are computed as in
 Equations~\ref{eq:oob} and~\ref{eq:orb}.}
 \label{alg:naorb}
 \begin{algorithmic}[1]
-\State $c \gets$ confidence of $y$ given by the ensemble (Equation~\ref{eq:confidence}) \Comment{damping}
+\State $c \gets$ confidence of $y$ given by the ensemble (Equation~\ref{eq:confidence}) \Comment{CSO}
 \State update the class proportions with $y$; compute $OBF$ from the recent predictions
 \For{each tree $h_j$ of the ensemble}
   \State $k \gets \lfloor k_0 \cdot OBF \rfloor$ with $k_0 \sim \mathrm{Poisson}(\lambda(y))$ \Comment{as in ORB}
@@ -2479,7 +2484,7 @@ predicted defect probability as a defect example with half weight, and a
 the G-mean, because it reduces the weight of the defect labels and with it
 the recall of the defect class, and the rescue lowered both measures. The log
 transform gave a large gain in both measures, and the log transform with
-damping ($W = 200$) was selected.
+CSO ($W = 200$) was selected.
 
 \begin{table}[htbp]
 \centering\small
@@ -2492,15 +2497,15 @@ the SZZ labels (mean of the six sets) and on the reference labels.}
 \cmidrule(lr){3-4}\cmidrule(l){5-6}
 Round & Candidate & MCC & G-mean & MCC & G-mean \\
 \midrule
-1 & Damping & $-0.007$ & $-0.006$ & $+0.001$ & $+0.003$ \\
+1 & CSO & $-0.007$ & $-0.006$ & $+0.001$ & $+0.003$ \\
  & Rescue & $-0.015$ & $-0.018$ & $+0.009$ & $+0.007$ \\
  & Limit 20 & $+0.009$ & $-0.035$ & $+0.002$ & $-0.055$ \\
- & Damping and limit 20 & $+0.010$ & $-0.029$ & $+0.005$ & $-0.045$ \\
+ & CSO and limit 20 & $+0.010$ & $-0.029$ & $+0.005$ & $-0.045$ \\
 2 & Log transform & $+0.040$ & $+0.041$ & $+0.038$ & $+0.051$ \\
- & Log transform and damping & $+0.043$ & $+0.046$ & $+0.038$ & $+0.049$ \\
- & Log transform, damping and limit 20 & $+0.046$ & $-0.005$ & $+0.047$ & $+0.034$ \\
+ & Log transform and CSO & $+0.043$ & $+0.046$ & $+0.038$ & $+0.049$ \\
+ & Log transform, CSO and limit 20 & $+0.046$ & $-0.005$ & $+0.047$ & $+0.034$ \\
  & Log transform and rescue & $+0.035$ & $+0.019$ & $+0.042$ & $+0.050$ \\
-3 & Log transform and damping, $W = 200$ & $+0.044$ & $+0.046$ & $+0.038$ & $+0.050$ \\
+3 & Log transform and CSO, $W = 200$ & $+0.044$ & $+0.046$ & $+0.038$ & $+0.050$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -3759,7 +3764,7 @@ ORB-L, run alongside in the same test, separates the two parts
 
 \begin{table}[htbp]
 \centering\small\setlength{\tabcolsep}{4.5pt}
-\caption{Contribution of the log transform and of damping (exploratory, 18
+\caption{Contribution of the log transform and of CSO (exploratory, 18
 test projects; $p$ before correction).}
 \label{tab:na-ablation}
 \begin{tabular}{@{}llcccc@{}}
@@ -3768,7 +3773,7 @@ Part & Labels & Measure & Difference [95\% CI] & Projects & $p$ \\
 \midrule
 Log transform & SZZ & MCC & $+0.046$ [$+0.035$, $+0.068$] & 18/18 & $<$0.001 \\
 (ORB-L vs ORB (tuned)) & SZZ & G-mean & $+0.053$ [$+0.033$, $+0.074$] & 17/18 & $<$0.001 \\
-Damping & SZZ & MCC & $+0.007$ [$+0.003$, $+0.012$] & 13/18 & 0.009 \\
+CSO & SZZ & MCC & $+0.007$ [$+0.003$, $+0.012$] & 13/18 & 0.009 \\
 (NA-ORB vs ORB-L) & SZZ & G-mean & $+0.005$ [$-0.001$, $+0.011$] & 14/18 & 0.10 \\
  & Reference & MCC & $+0.003$ [$-0.001$, $+0.007$] & 13/18 & 0.15 \\
  & Reference & G-mean & $+0.001$ [$-0.001$, $+0.009$] & 14/18 & 0.11 \\
@@ -3780,7 +3785,8 @@ Most of the gain comes from the log transform, which helps on the reference
 labels as much as on the SZZ labels. Under injected noise its contribution
 also shrinks as the noise grows (Section~\ref{sec:na-dose}). The log
 transform therefore improves how ORB represents the change metrics, not how
-it deals with wrong labels. Damping, the part that responds to the labels,
+it deals with wrong labels. Confidence-scaled oversampling (CSO), the part
+that responds to the labels,
 adds 0.007 MCC on SZZ labels (13 of 18 projects), about twice its gain on the
 reference labels (0.003, not significant); its gain in G-mean is small and
 not significant.
@@ -3809,7 +3815,7 @@ NA-ORB & 31.7\% & 0.129 & 0.475 & 0.698 & 0.037 \\
 
 With the log transform the learner flags slightly fewer commits and finds
 more of the defect-introducing ones (recall 0.462 against 0.381), with a
-higher precision. Damping continues in the same direction: it flags fewer
+higher precision. CSO continues in the same direction: it flags fewer
 commits and raises both the precision and the recall of the two classes a
 little. The cost of the noise, the loss of MCC when SZZ labels replace the
 reference labels, falls from 0.052 for the tuned ORB to 0.042 with the log
@@ -3846,7 +3852,7 @@ FP-heavy & MCC & $+0.028$ [$+0.020$, $+0.038$] & 17/18 & $<$0.001 & $-0.66$ \\
 Intermediate & MCC & $+0.029$ [$+0.021$, $+0.040$] & 18/18 & $<$0.001 & $-0.66$ \\
 FN-heavy & MCC & $+0.028$ [$+0.020$, $+0.037$] & 18/18 & $<$0.001 & $-0.57$ \\
 Symmetric & MCC & $+0.028$ [$+0.018$, $+0.037$] & 16/18 & $<$0.001 & $-0.69$ \\
-\multicolumn{6}{@{}l}{\emph{NA-ORB against ORB-L (damping)}} \\
+\multicolumn{6}{@{}l}{\emph{NA-ORB against ORB-L (CSO)}} \\
 FP-heavy & MCC & $+0.009$ [$+0.003$, $+0.017$] & 14/18 & 0.046 & $+0.14$ \\
  & G-mean & $+0.006$ [$+0.001$, $+0.011$] & 13/18 & 0.12 & $+0.03$ \\
 Intermediate & MCC & $+0.007$ [$+0.002$, $+0.012$] & 14/18 & 0.08 & $-0.20$ \\
@@ -3865,14 +3871,14 @@ dose of 0.05 to 0.019 at 0.30 under FN-heavy noise). The shrinking lead is
 that of the log transform, whose gain falls with the dose under every
 profile; this confirms that it is not a treatment of the noise.
 
-Damping behaves differently. It adds 0.007 to 0.011 MCC under the FP-heavy,
+CSO behaves differently. It adds 0.007 to 0.011 MCC under the FP-heavy,
 intermediate and symmetric profiles, significant after correction for the
 FP-heavy and symmetric profiles, and nothing under FN-heavy noise. Its gain
-does not shrink with the dose. Damping lowers the weight of labels that the
+does not shrink with the dose. CSO lowers the weight of labels that the
 model does not support, which helps against wrong defect labels, but it
 cannot supply the defect labels that are missing. For this learner the
 missing defect labels are the costly error (Section~\ref{sec:res-mech}), so
-damping acts on the cheaper of the two errors, which explains why its gain on
+CSO acts on the cheaper of the two errors, which explains why its gain on
 the real SZZ labels is small.
 
 \subsection{External Check on the Datasets of ORB's Authors}\label{sec:na-published}
@@ -3916,20 +3922,20 @@ NA-ORB is better than ORB at its authors' own settings on every dataset in
 MCC and on nine of ten in G-mean. The data, the projects and the source of the
 labels differ from JIT-Defects4J, so this supports the generality of the gain
 of the log transform, although it cannot show whether the model is closer to
-the true defects there. Damping adds about the same amount as on
+the true defects there. CSO adds about the same amount as on
 JIT-Defects4J (0.008 MCC, in nine of ten datasets), which is not significant
 with ten datasets.
 
 \subsection{How the Noise Reaches the Learner}\label{sec:na-diagnosis}
 
-Since damping, the part of NA-ORB that responds to the labels, gains little
+Since CSO, the part of NA-ORB that responds to the labels, gains little
 on the real SZZ labels, two further analyses examined how the noise reaches
 the learner. Both are exploratory and use only the three tuning projects.
 
 \paragraph{Can the wrong labels be recognised?} Most methods for noisy labels
 try to find the examples whose labels are wrong and then remove, down-weight
 or correct them~\cite{kim2011noise,northcutt2021confident,han2018coteaching}.
-Damping is such a method. This works only if the wrong labels differ from the
+CSO is such a method. This works only if the wrong labels differ from the
 correct ones in something that can be observed. For each SZZ variant and each
 tuning project, logistic models were fitted on the other two tuning projects
 to predict the reference label of the commits that carry a given SZZ label,
@@ -3968,7 +3974,7 @@ labels as clean, the missed defects can be found with an AUC of about 0.73,
 but a plain defect model trained on all commits reaches 0.740, so this is
 ordinary defect prediction and not a sign of the noise. Methods that work by
 finding the wrong labels therefore have little to work with in this data,
-which is consistent with the small gain of damping.
+which is consistent with the small gain of CSO.
 
 \paragraph{Batch and online learning on the same labels.} A logistic regression
 was fitted on the commits of the first half of each tuning project and used
@@ -4061,8 +4067,8 @@ without delay \\
 13 & NA-ORB is better than the tuned ORB on SZZ labels in both measures, and
 also on clean labels. & MCC 0.087 against 0.028 (17/18), G-mean 0.479 against
 0.419 (16/18), Holm $p < 0.001$ \\
-14 & Most of the gain comes from the log transform; damping adds a small gain
-that is larger on SZZ labels. & Log transform $+0.046$ MCC (18/18); damping
+14 & Most of the gain comes from the log transform; CSO adds a small gain
+that is larger on SZZ labels. & Log transform $+0.046$ MCC (18/18); CSO
 $+0.007$ on SZZ labels ($p = 0.009$), $+0.003$ on reference labels
 ($p = 0.15$) \\
 15 & Wrong SZZ labels cannot be recognised individually, and the noise harms
@@ -4208,7 +4214,8 @@ labels, and only in part for the claim that the gain comes from handling the
 noise. NA-ORB is better than the tuned published ORB on the SZZ labels in
 both MCC and G-mean (in 17 and 16 of the 18 projects), for each of the six
 variants, at the authors' settings of ORB, and on the authors' own datasets,
-and it is better on clean labels as well. Damping, the part that responds to
+and it is better on clean labels as well. Confidence-scaled oversampling
+(CSO), the part that responds to
 the labels, adds a small gain in MCC on SZZ labels (0.007) that is about
 twice as large as on clean labels, and under injected noise that consists
 mainly of wrong defect labels or of symmetric flips it helps at every dose.
@@ -4220,7 +4227,7 @@ Several points must be stated.
 transform of the change metrics gives the largest part of the improvement
 and helps on clean labels as much as on SZZ labels; under injected noise its
 gain shrinks as the noise grows.
-\item \emph{Damping acts on the cheaper error.} It lowers the weight of wrong
+\item \emph{CSO acts on the cheaper error.} It lowers the weight of wrong
 defect labels but cannot supply missing ones, which are the costly error for
 this learner; under FN-heavy noise it adds nothing.
 \item \emph{The wrong SZZ labels cannot be recognised individually.} They look
@@ -4331,7 +4338,7 @@ multiple comparisons was applied over all tests of each study, and the main
 conclusions rest on the results that remain significant after this
 correction. The test of NA-ORB was fixed before it was run, and the analyses
 decided afterwards, including the separation of its two parts, are reported
-as exploratory. The gain of damping in MCC on real SZZ labels (0.007) is
+as exploratory. The gain of CSO in MCC on real SZZ labels (0.007) is
 below the size that 18 projects can detect reliably. All means are
 unweighted over the projects, which differ in size. The check without the
 small projects showed that the main results of the impact analysis
@@ -4399,7 +4406,8 @@ projects) and G-mean (0.479 against 0.419, 16 of 18 projects), for each of
 the six variants, and also on the reference labels. It was also better than
 ORB at its authors' own settings on their ten datasets. Most of its gain came
 from the log transform, which helps on clean labels as much as on SZZ labels
-and shrinks as injected noise grows. The damping added 0.007 MCC on SZZ
+and shrinks as injected noise grows. Confidence-scaled oversampling (CSO)
+added 0.007 MCC on SZZ
 labels, about twice its gain on clean labels; under injected noise it helped
 against wrong defect labels and symmetric flips but not against missing
 defect labels, which are the costly error for this learner. An analysis on
@@ -4449,7 +4457,7 @@ latency reduces the sensitivity to label quality. \\
 RQ4 & In part. NA-ORB is better than the tuned published ORB on SZZ labels in
 both MCC (0.087 against 0.028) and G-mean (0.479 against 0.419) and also on
 clean labels. Most of this gain comes from the log transform, which is not
-specific to noise. Damping adds 0.007 MCC on SZZ labels, about twice its gain
+specific to noise. CSO adds 0.007 MCC on SZZ labels, about twice its gain
 on clean labels, and helps against wrong defect labels but not missing
 ones. \\
 \bottomrule
@@ -4462,7 +4470,7 @@ The four research questions have been answered on the projects of
 JIT-Defects4J. The following work remains.
 
 \paragraph{A part that treats the noise.} Most of the gain of NA-ORB is not
-specific to noise, and damping, the part that responds to the labels, acts
+specific to noise, and CSO, the part that responds to the labels, acts
 on the cheaper error. The analysis of Section~\ref{sec:na-diagnosis} shows
 that the wrong labels cannot be recognised individually and that the noise
 harms an online learner mainly through variance. The next stage will

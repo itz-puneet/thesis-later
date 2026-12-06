@@ -18,7 +18,8 @@ import moa.core.MiscUtils;
  * check this on every stream.
  *
  * Parts, given as "key=value;..." (defaults in brackets):
- *   damp=1   scale each training weight k to 1 + (k - 1) * c, where the
+ *   damp=1   confidence-scaled oversampling (CSO): scale each training
+ *            weight k to 1 + (k - 1) * c, where the
  *            confidence c = p_y / mean p_y of the last `win` examples of the
  *            same label, limited to [minc, 1] [0]
  *   damppos=1  damp defect-labelled examples only [0 = both labels]

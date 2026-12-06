@@ -139,10 +139,11 @@ the noise. NA-ORB is better than the tuned published ORB on the SZZ
 labels in both MCC and G-mean (in 17 and 16 of the 18 projects), for
 each of the six variants, at the authors' settings of ORB, and on the
 authors' own datasets, and it is better on clean labels as well.
-Damping, the part that responds to the labels, adds a small gain in MCC
-on SZZ labels (0.007) that is about twice as large as on clean labels,
-and under injected noise that consists mainly of wrong defect labels or
-of symmetric flips it helps at every dose.
+Confidence-scaled oversampling (CSO), the part that responds to the
+labels, adds a small gain in MCC on SZZ labels (0.007) that is about
+twice as large as on clean labels, and under injected noise that
+consists mainly of wrong defect labels or of symmetric flips it helps at
+every dose.
 
 Several points must be stated.
 
@@ -153,9 +154,9 @@ Several points must be stated.
   improvement and helps on clean labels as much as on SZZ labels; under
   injected noise its gain shrinks as the noise grows.
 \item
-  \emph{Damping acts on the cheaper error.} It lowers the weight of
-  wrong defect labels but cannot supply missing ones, which are the
-  costly error for this learner; under FN-heavy noise it adds nothing.
+  \emph{CSO acts on the cheaper error.} It lowers the weight of wrong
+  defect labels but cannot supply missing ones, which are the costly
+  error for this learner; under FN-heavy noise it adds nothing.
 \item
   \emph{The wrong SZZ labels cannot be recognised individually.} They
   look like correct ones in every property examined (AUC at most 0.60),
@@ -270,8 +271,8 @@ over all tests of each study, and the main conclusions rest on the
 results that remain significant after this correction. The test of
 NA-ORB was fixed before it was run, and the analyses decided afterwards,
 including the separation of its two parts, are reported as exploratory.
-The gain of damping in MCC on real SZZ labels (0.007) is below the size
-that 18 projects can detect reliably. All means are unweighted over the
+The gain of CSO in MCC on real SZZ labels (0.007) is below the size that
+18 projects can detect reliably. All means are unweighted over the
 projects, which differ in size. The check without the small projects
 showed that the main results of the impact analysis (Section~6.2.8) do
 not depend on them.

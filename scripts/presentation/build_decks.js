@@ -522,10 +522,10 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       [{ text: "Development: ", bold: true }, { text: "all settings chosen on 3 tuning projects, by a rule fixed in advance" }],
       [{ text: "Registered test: ", bold: true }, { text: "18 other projects, 10 seeds; NA-ORB must beat ORB (tuned) on SZZ labels in both MCC and G-mean, and not be worse on clean labels" }],
     ], { fontSize: 15, gap: 5 });
-    bulletSlide("RQ4: NA-ORB: Log Transform and Damping", [
+    bulletSlide("RQ4: NA-ORB: Log Transform and CSO", [
       [{ text: "Log transform: ", bold: true }, { text: "sign(x) log(1 + |x|) of the 13 numeric metrics; on the raw scale 94% of commits lie below the first split point the trees consider for LA" }],
-      [{ text: "Damping: ", bold: true }, { text: "training weight k becomes 1 + (k − 1) × c, where c compares the model's support for the label with the recent average for that class; doubtful labels are learned about once instead of many times, none is removed" }],
-      [{ text: "Development: ", bold: true }, { text: "rescue of clean-labelled commits and a limit on the training weight did not help on the published ORB; log transform with damping was selected" }],
+      [{ text: "Confidence-scaled oversampling (CSO): ", bold: true }, { text: "training weight k becomes 1 + (k − 1) × c, where c compares the model's support for the label with the recent average for that class; doubtful labels are learned about once instead of many times, none is removed" }],
+      [{ text: "Development: ", bold: true }, { text: "rescue of clean-labelled commits and a limit on the training weight did not help on the published ORB; log transform with CSO was selected" }],
     ], { fontSize: 15, gap: 6 });
     {
       const s = newSlide("TITLE_ONLY", "RQ4: Registered Results of NA-ORB");
@@ -551,18 +551,18 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       const s = newSlide("TITLE_ONLY", "RQ4: Where the Gain Comes From");
       ruledTable(s, ["Part (exploratory)", "Labels", "MCC", "Projects", "p"], [
         ["Log transform (ORB-L vs ORB (tuned))", "SZZ", "+0.046", "18/18", "< 0.001"],
-        ["Damping (NA-ORB vs ORB-L)", "SZZ", "+0.007", "13/18", "0.009"],
-        ["Damping (NA-ORB vs ORB-L)", "Reference", "+0.003", "13/18", "0.15"],
+        ["CSO (NA-ORB vs ORB-L)", "SZZ", "+0.007", "13/18", "0.009"],
+        ["CSO (NA-ORB vs ORB-L)", "Reference", "+0.003", "13/18", "0.15"],
       ], [3.6, 1.2, 1.0, 1.0, 1.0], 0.6, 0.9, 11.5, ["left", "center", "center", "center", "center"]);
       bulletBox(s, [
         "The log transform gives most of the gain and helps on clean labels as much as on SZZ labels: it is not a noise treatment",
-        "Damping, the part that responds to the labels, adds a small gain that is about twice as large on SZZ labels as on clean ones",
+        "CSO, the part that responds to the labels, adds a small gain that is about twice as large on SZZ labels as on clean ones",
         "Cost of the noise (reference minus SZZ MCC): 0.052 for ORB (tuned), 0.042 for ORB-L, 0.037 for NA-ORB",
       ], { x: 0.45, y: 2.1, w: 9.1, h: 2.4 }, 14.5);
     }
     {
       const s = newSlide("TITLE_ONLY", "RQ4: Under Injected Noise (Exploratory)");
-      ruledTable(s, ["Profile (realistic delay)", "NA-ORB vs ORB (tuned)", "Log transform", "Damping", "Damping p (Holm)"], [
+      ruledTable(s, ["Profile (realistic delay)", "NA-ORB vs ORB (tuned)", "Log transform", "CSO", "CSO p (Holm)"], [
         ["FP-heavy", "+0.039", "+0.028", "+0.009", "0.046"],
         ["Intermediate", "+0.038", "+0.029", "+0.007", "0.08"],
         ["FN-heavy", "+0.029", "+0.028", "+0.002", "0.49"],
@@ -571,7 +571,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       bulletBox(s, [
         "MCC differences averaged over doses of 5% to 30% flipped labels, 18 test projects",
         "NA-ORB stays ahead everywhere, but the lead of the log transform shrinks as the noise grows",
-        "Damping helps against wrong defect labels, not missing ones, which are the costly error for ORB (RQ3)",
+        "CSO helps against wrong defect labels, not missing ones, which are the costly error for ORB (RQ3)",
       ], { x: 0.45, y: 2.45, w: 9.1, h: 2.2 }, 14.5);
     }
     {
@@ -579,7 +579,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       figure(s, "authors", 0.6, 0.9, 8.8, 2.946, "MCC and G-mean of ORB, ORB (tuned) and NA-ORB on the ten datasets of Cabral et al., scored with their SZZ labels");
       bulletBox(s, [
         "NA-ORB beats ORB at its authors' own settings: MCC 0.322 vs 0.245 (10/10), G-mean 0.647 vs 0.599 (9/10)",
-        "Damping adds +0.008 MCC (9/10), the same size as on JIT-Defects4J, not significant with ten datasets",
+        "CSO adds +0.008 MCC (9/10), the same size as on JIT-Defects4J, not significant with ten datasets",
       ], { x: 0.45, y: 4.3, w: 9.1, h: 0.95 }, 13);
     }
     {
@@ -595,15 +595,15 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
         ["Reference", "0.728", "0.700", "0.728"],
       ], [1.8, 0.75, 0.75, 0.9], 5.2, 1.0, 11.5, ["left", "center", "center", "center"]);
       bulletBox(s, [
-        "Wrong labels look like correct ones: methods that try to find and down-weight them, such as damping, have little to work with",
+        "Wrong labels look like correct ones: methods that try to find and down-weight them, such as CSO, have little to work with",
         "A batch model is not hurt by SZZ labels; an online model is, and averaging its parameters over all labels removes most of the loss",
         "The noise acts mainly by adding variance: the next stage looks at combining the labels of many commits",
       ], { x: 0.45, y: 3.0, w: 9.1, h: 2.2 }, 13.5);
     }
     bulletSlide("RQ4: Answer and Limits", [
       [{ text: "Answer: ", bold: true }, { text: "in part. NA-ORB beats the tuned published ORB on SZZ labels (MCC 0.087 vs 0.028, G-mean 0.479 vs 0.419) and on clean labels" }],
-      "Most of the gain is the log transform, which is not specific to noise; damping adds a small, noise-related gain",
-      "Damping acts on the cheaper error (wrong defect labels), not on missing defect labels",
+      "Most of the gain is the log transform, which is not specific to noise; CSO adds a small, noise-related gain",
+      "CSO acts on the cheaper error (wrong defect labels), not on missing defect labels",
       "Settings chosen on only 3 projects; the 18 test projects were used earlier in this work",
       "Still a weak predictor in absolute terms (MCC 0.087 on SZZ labels)",
     ], { fontSize: 15, gap: 5 });
@@ -614,7 +614,7 @@ const buildDeck = async ({ stage, total, refKeys, out }) => {
       [{ text: "RQ1: ", bold: true }, { text: "the labels of all six SZZ variants differ strongly from the reference labels (precision 0.18 to 0.27); the noise is class-conditional and depends on the variant." }],
       [{ text: "RQ2: ", bold: true }, { text: "random k-fold and self-scoring overestimate the MCC (+0.137, up to +0.230); in a realistic online setting four SZZ variants cost ORB 0.054 to 0.062 MCC, B-SZZ nothing." }],
       [{ text: "RQ3: ", bold: true }, { text: "ORB weights defect labels by their number, not their correctness; for the published ORB the loss of genuine defect labels is the costly error." }],
-      [{ text: "RQ4: ", bold: true }, { text: "NA-ORB beats the tuned published ORB on SZZ labels in MCC (0.087 vs 0.028) and G-mean (0.479 vs 0.419); most of the gain is the log transform, and damping adds a small gain that is larger on noisy labels." }],
+      [{ text: "RQ4: ", bold: true }, { text: "NA-ORB beats the tuned published ORB on SZZ labels in MCC (0.087 vs 0.028) and G-mean (0.479 vs 0.419); most of the gain is the log transform, and confidence-scaled oversampling adds a small gain that is larger on noisy labels." }],
       "Wrong SZZ labels cannot be recognised individually; the noise acts on an online learner mainly through variance.",
     ], { fontSize: 14.5, gap: 5 });
 

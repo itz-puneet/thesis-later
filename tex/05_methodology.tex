@@ -899,13 +899,14 @@ learner that is less affected by SZZ noise follow from them.
 \end{enumerate}
 
 The model developed here, NA-ORB, adds two parts to the published
-learner: log-transformed change metrics and a damping of the training
-weight of labels that the model supports less than usual
-(Section~5.12.3). This section describes the protocol of the study, how
-ORB was tuned to the data and how the parts of NA-ORB were selected. The
-results are given in Section~6.4; they include a separation of the
-contributions of the two parts, so that a general improvement of the
-learner is not counted as a treatment of the noise.
+learner: log-transformed change metrics and confidence-scaled
+oversampling (CSO), which reduces the training weight of labels that the
+model supports less than usual (Section~5.12.3). This section describes
+the protocol of the study, how ORB was tuned to the data and how the
+parts of NA-ORB were selected. The results are given in Section~6.4;
+they include a separation of the contributions of the two parts, so that
+a general improvement of the learner is not counted as a treatment of
+the noise.
 
 \subsection{Experimental Protocol}\label{sec:na-protocol}
 
@@ -964,8 +965,8 @@ ORB (tuned) & The published learner with settings selected by its
 authors' grid search on the tuning projects (Section~5.12.2) \\
 ORB-L & ORB (tuned) with log-transformed change metrics
 (Section~5.12.3); used to separate the two parts of NA-ORB \\
-NA-ORB & ORB-L with confidence damping of the training weights; the
-model proposed in this report (Section~5.12.3) \\
+NA-ORB & ORB-L with confidence-scaled oversampling (CSO); the model
+proposed in this report (Section~5.12.3) \\
 \end{longtable}
 
 \subsection{Tuning of ORB}\label{sec:na-tuning}
@@ -996,8 +997,8 @@ commits, so the safety mechanism never acts. On the tuning projects, the
 tuning raised the mean MCC on SZZ labels from 0.021 to 0.044 and the
 G-mean from 0.385 to 0.399.
 
-\subsection{NA-ORB: Log Transform and
-Damping}\label{sec:na-first}
+\subsection{NA-ORB: Log Transform and Confidence-Scaled
+Oversampling}\label{sec:na-first}
 
 The model is a subclass of the published learner. It reimplements only
 the training step, following the compiled code of the release, and adds
@@ -1023,23 +1024,26 @@ all metrics except FIX is standard in JIT-SDP since Kamei et
 al.~{[}3{]}, but the published ORB does not use it. The part is not
 specific to noise.
 
-\textbf{Confidence damping.} For a training example \((x, y)\), let
-\(p_1\) be the probability of the defect class given by the ensemble
-just before the example is learned, and let \(p_y = p_1\) if \(y = 1\)
-and \(p_y = 1 - p_1\) if \(y = 0\). For each class, the values \(p_y\)
-of the last \(W\) examples with that label are kept, and their mean is
-denoted by \(\bar{m}_y\). The \emph{confidence} of the label is \[
+\textbf{Confidence-scaled oversampling (CSO).} For a training example
+\((x, y)\), let \(p_1\) be the probability of the defect class given by
+the ensemble just before the example is learned, and let \(p_y = p_1\)
+if \(y = 1\) and \(p_y = 1 - p_1\) if \(y = 0\). For each class, the
+values \(p_y\) of the last \(W\) examples with that label are kept, and
+their mean is denoted by \(\bar{m}_y\). The \emph{confidence} of the
+label is \[
 c = \max\bigl(0.05,\ \min(1,\ p_y / \bar{m}_y)\bigr). \qquad(5.11)
 \] It compares how strongly the model supports this label with the
 recent average for the same class; until 30 examples of a class have
 been seen, \(c = 1\). A ratio to the class average is used instead of a
 fixed threshold because the defect class is rare, so the model gives low
 probabilities to almost all commits, including the defect-inducing ones.
-Damping replaces the training weight \(k \ge 1\) of ORB by \[
+CSO replaces the training weight \(k \ge 1\) of ORB, which results from
+its oversampling and boosting, by \[
 w = 1 + (k - 1)\, c, \qquad(5.12)
-\] so that a label with full confidence is learned as in ORB and a
-doubtful label about once instead of many times. No label is removed, in
-line with the first requirement above. It is an online counterpart of
+\] so that the extra weight \(k - 1\) is scaled by the confidence of the
+label: a label with full confidence is learned as in ORB and a doubtful
+label about once instead of many times. No label is removed, in line
+with the first requirement above. It is an online counterpart of
 confident learning~{[}42{]}, which also compares the predicted
 probability of the given label with a per-class average. Algorithm~2
 gives the training step of NA-ORB.
@@ -1050,7 +1054,7 @@ confidence of Equation 5.11; \(\lambda\) and \(OBF\) are computed as in
 Equations 5.5 and 5.6.}
 
 \(c \gets\) confidence of \(y\) given by the ensemble (Equation 5.11) \ensuremath{\triangleright}
-\emph{damping}\\
+\emph{CSO}\\
 update the class proportions with \(y\); compute \(OBF\) from the recent
 predictions\\
 \textbf{for} each tree \(h_j\) of the ensemble \textbf{do}\\
@@ -1073,7 +1077,7 @@ half weight, and a \emph{limit} on the training weight. Neither was
 eligible: the limit lowered the G-mean, because it reduces the weight of
 the defect labels and with it the recall of the defect class, and the
 rescue lowered both measures. The log transform gave a large gain in
-both measures, and the log transform with damping (\(W = 200\)) was
+both measures, and the log transform with CSO (\(W = 200\)) was
 selected.
 
 \protect\phantomsection\label{tab:na-dev}
@@ -1099,19 +1103,19 @@ SZZ labels} &
 \multicolumn{2}{c@{}}{%
 Reference labels} \\
 Round & Candidate & MCC & G-mean & MCC & G-mean \\
-1 & Damping & \(-0.007\) & \(-0.006\) & \(+0.001\) & \(+0.003\) \\
+1 & CSO & \(-0.007\) & \(-0.006\) & \(+0.001\) & \(+0.003\) \\
 & Rescue & \(-0.015\) & \(-0.018\) & \(+0.009\) & \(+0.007\) \\
 & Limit 20 & \(+0.009\) & \(-0.035\) & \(+0.002\) & \(-0.055\) \\
-& Damping and limit 20 & \(+0.010\) & \(-0.029\) & \(+0.005\) &
+& CSO and limit 20 & \(+0.010\) & \(-0.029\) & \(+0.005\) &
 \(-0.045\) \\
 2 & Log transform & \(+0.040\) & \(+0.041\) & \(+0.038\) & \(+0.051\) \\
-& Log transform and damping & \(+0.043\) & \(+0.046\) & \(+0.038\) &
+& Log transform and CSO & \(+0.043\) & \(+0.046\) & \(+0.038\) &
 \(+0.049\) \\
-& Log transform, damping and limit 20 & \(+0.046\) & \(-0.005\) &
-\(+0.047\) & \(+0.034\) \\
+& Log transform, CSO and limit 20 & \(+0.046\) & \(-0.005\) & \(+0.047\)
+& \(+0.034\) \\
 & Log transform and rescue & \(+0.035\) & \(+0.019\) & \(+0.042\) &
 \(+0.050\) \\
-3 & Log transform and damping, \(W = 200\) & \(+0.044\) & \(+0.046\) &
+3 & Log transform and CSO, \(W = 200\) & \(+0.044\) & \(+0.046\) &
 \(+0.038\) & \(+0.050\) \\
 \end{longtable}}
 

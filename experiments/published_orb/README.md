@@ -13,7 +13,7 @@ attribution remain in the downloaded archive.
 |---|---|
 | `PublishedORBBridge.java` | Runs the release on one event stream read from standard input and prints one prediction per commit. |
 | `PublishedORBGrid.java` | Batch driver: many settings and seeds on one stream in one JVM, with the same event handling as the bridge. |
-| `NAORB.java` | NA-ORB, a subclass of the release with optional parts: log-transformed change metrics, confidence damping of the training weight, and parts that use the labels of the most similar recent commits (neighbour confidence, posterior relabelling, noise-scaled label smoothing). With every part switched off it gives the release's predictions. |
+| `NAORB.java` | NA-ORB, a subclass of the release with optional parts: log-transformed change metrics, confidence-scaled oversampling of the training weight (CSO, switched on with `damp=1`), and parts that use the labels of the most similar recent commits (neighbour confidence, posterior relabelling, noise-scaled label smoothing). With every part switched off it gives the release's predictions. |
 | `NativePaperTask.java`, `native_paper.py` | The authors' own task and class-wise evaluator on their ten datasets, for the comparison with Table II of the paper. |
 | `stream.py` | The 90-day verification-latency event schedule, the calls to the bridge, and prequential scoring. |
 | `regimes.py` | Event streams for the other online settings of RQ2 and RQ3 (uniform and no latency, chronological-online, the latency factorial). |
@@ -34,7 +34,7 @@ attribution remain in the downloaded archive.
 | `ORB_default` | ORB | the authors' settings |
 | `ORB_tuned` | ORB (tuned) | the authors' grid search on the tuning projects |
 | `ORB_L` (= `NAORB_log_only`) | ORB-L | ORB (tuned) with log-transformed change metrics |
-| `NAORB` | NA-ORB | ORB-L with confidence damping (W = 200); the model of the MTP 2 report |
+| `NAORB` | NA-ORB | ORB-L with confidence-scaled oversampling, CSO (W = 200); the model of the MTP 2 report |
 | `NAORB_S` | NA-ORB with smoothing | NA-ORB with noise-scaled neighbourhood label smoothing (30 neighbours, strength = noise share of the label source); a noise-handling part for the next stage, not part of the MTP 2 report |
 | `NAORB_S_control` | fixed smoothing | as `NAORB_S`, but strength 0.72 for every label source, including the reference labels |
 

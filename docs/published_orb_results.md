@@ -17,14 +17,14 @@ Hodges-Lehmann estimates (HL), 95% bootstrap intervals and Holm correction.
 |---|---|
 | ORB_default | Published learner with the paper's chosen settings: window 100, th 0.4, l0 10, l1 12, m 1.5, noise threshold 3, 20 trees, decay 0.99 |
 | ORB_tuned | Published learner tuned with the paper's own grid on the three tuning projects (`experiments/published_orb/tune.py`, runs 46844019445 and 46847852192): window 50, th 0.3, otherwise the paper's values; 40 trees, decay 0.99 |
-| NAORB | `NAORB.java`: ORB_tuned with log-transformed change metrics and confidence damping of the training weight (window 200) |
+| NAORB | `NAORB.java`: ORB_tuned with log-transformed change metrics and confidence-scaled oversampling of the training weight (CSO, window 200; the `damp=1` part of `NAORB.java`, called damping in earlier notes) |
 | NAORB_log_only | ORB_tuned with log-transformed metrics only (ablation) |
 
 NAORB was chosen in three development rounds on the tuning projects only, by a rule
 fixed in `evaluate.py` (`select_dev`). Round 1 (run 46848888590): no combination of
-damping, rescue and a weight cap improved both measures. Round 2 (run 46849985140):
-the log transform did, and log plus damping was best. Round 3 (run 46850895009):
-variants of damping were within a few thousandths; the rule chose a 200-example
+CSO, rescue and a weight cap improved both measures. Round 2 (run 46849985140):
+the log transform did, and log plus CSO was best. Round 3 (run 46850895009):
+variants of CSO were within a few thousandths; the rule chose a 200-example
 window. Rescue and the cap did not help on the published learner.
 
 ## Registered test (RQ4)
@@ -49,11 +49,11 @@ Exploratory ablation on the same runs:
 | Contrast | SZZ labels | Reference labels |
 |---|---|---|
 | Log transform (NAORB_log_only - ORB_tuned), MCC | +0.046, 18/18 | |
-| Damping (NAORB - NAORB_log_only), MCC | +0.007 [+0.003, +0.012], 13/18, p = 0.009 | +0.003, p = 0.15 |
-| Damping, G-mean | +0.005, 14/18, p = 0.10 | +0.001, p = 0.11 |
+| CSO (NAORB - NAORB_log_only), MCC | +0.007 [+0.003, +0.012], 13/18, p = 0.009 | +0.003, p = 0.15 |
+| CSO, G-mean | +0.005, 14/18, p = 0.10 | +0.001, p = 0.11 |
 
 Most of the gain comes from the log transform and also appears on clean labels.
-Damping adds a smaller gain that is about twice as large on SZZ labels as on clean
+CSO adds a smaller gain that is about twice as large on SZZ labels as on clean
 ones. The loss caused by SZZ labels (reference minus SZZ, MCC) falls from 0.052 for
 ORB_tuned to 0.037 for NAORB.
 
@@ -69,7 +69,7 @@ seeds. Results: `results/published_orb_authors/`.
 | G-mean vs ORB_default | 0.647 | 0.599 | +0.047 | 9/10 | 0.016 |
 | MCC vs ORB_tuned | 0.322 | 0.246 | +0.075 | 10/10 | 0.012 |
 | G-mean vs ORB_tuned | 0.647 | 0.601 | +0.046 | 9/10 | 0.016 |
-| Damping, MCC | 0.322 | 0.316 | +0.008 | 9/10 | 0.17 |
+| CSO, MCC | 0.322 | 0.316 | +0.008 | 9/10 | 0.17 |
 
 NAORB also beats the published learner at the settings its authors chose for these
 datasets.
@@ -145,7 +145,7 @@ labels, fitted over doses where genuine defect labels remain:
 - NAORB stays ahead of ORB_tuned in every profile (about +0.03 MCC and G-mean over
   the doses, 15 to 17 of 18 test projects, all p < 0.001), but its lead shrinks as
   the dose grows (for example from +0.047 to +0.008 MCC under FN-heavy noise).
-- Damping adds +0.004 to +0.005 MCC under the FP-heavy, symmetric and intermediate
+- CSO adds +0.004 to +0.005 MCC under the FP-heavy, symmetric and intermediate
   profiles (p 0.008 to 0.034, uncorrected) and nothing under FN-heavy noise: it acts
   on wrong positive labels, not on missing ones, and does not grow with the dose.
 
@@ -184,8 +184,8 @@ it loses (0.614 vs 0.700); averaging its parameters removes most of the loss (0.
 
 **Development** (`nsdev`, run 46958879839, rule `select_smooth_dev` committed in
 51c3e56 before the run). Gains over ORB_L on SZZ labels (MCC / G-mean): smoothing
-k = 30 with damping +0.053 / +0.085 (selected), smoothing k = 30 +0.048 / +0.078,
-other smoothing variants +0.031 to +0.046 MCC, damping +0.005 / +0.006; neighbour
+k = 30 with CSO +0.053 / +0.085 (selected), smoothing k = 30 +0.048 / +0.078,
+other smoothing variants +0.031 to +0.046 MCC, CSO +0.005 / +0.006; neighbour
 confidence (online CLNI) and posterior relabelling not eligible. Controls with a fixed
 strength 0.72 gain +0.014 to +0.018 MCC on the reference labels.
 
@@ -204,7 +204,7 @@ in 568b680 before selection; model registered in ead5b3b). Results:
 
 The thesis requirement is met; the noise claim in MCC (P3) and the two specificity
 tests are not. The registered check "reference predictions identical" compared NAORB_S
-with ORB_L by mistake; NAORB_S keeps damping, and its reference-label predictions are
+with ORB_L by mistake; NAORB_S keeps CSO, and its reference-label predictions are
 identical to NAORB's (checked for every project and seed). The development gain came
 mostly from the two small tuning projects (scxml +0.080, opennlp +0.069, math +0.008).
 
@@ -245,7 +245,7 @@ smoothing gain follows the damage the noise does to ORB_L (reference minus SZZ M
 Spearman 0.54 with independent seeds for gain and damage; quartiles of damage give
 gains of -0.013, +0.002, +0.018, +0.060. Over 21 projects (nslopo, 5 seeds) every
 smoothing candidate raises G-mean (+0.025 to +0.046) but MCC only by HL +0.004 to
-+0.012, while also raising the share of flagged commits (+0.02 to +0.11); damping
++0.012, while also raising the share of flagged commits (+0.02 to +0.11); CSO
 alone gives HL +0.006 MCC (15/21, p 0.026). Tried on the tuning projects and not
 better: one-sided smoothing (clean labels only ranks best but flags 40%), splitting
 the example's own weight between the labels, flag-rate anchoring to the unsmoothed

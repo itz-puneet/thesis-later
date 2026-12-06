@@ -60,7 +60,7 @@ The main contributions of the work reported here are the following.
 
 4.  An analysis of how the noise reaches an online learner: the wrong SZZ labels cannot be recognised individually, and the noise acts mainly by adding variance, which averaging over many labels removes (Section 6.4.5).
 
-5.  A noise-aware online learner, NA-ORB, built on the published ORB with log-transformed change metrics and confidence damping of the training weight. In a test whose hypotheses were fixed in advance it is better than ORB on SZZ labels in both MCC and G-mean, and also on clean labels. Most of the gain comes from the log transform; damping adds a small gain that is larger on noisy labels than on clean ones (Section 6.4).
+5.  A noise-aware online learner, NA-ORB, built on the published ORB with log-transformed change metrics and confidence-scaled oversampling (CSO), which scales the training weight of each label by the model's confidence in it. In a test whose hypotheses were fixed in advance it is better than ORB on SZZ labels in both MCC and G-mean, and also on clean labels. Most of the gain comes from the log transform; CSO adds a small gain that is larger on noisy labels than on clean ones (Section 6.4).
 
 ## 1.6 Organisation of the Report
 

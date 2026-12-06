@@ -220,7 +220,7 @@ These run on GitHub Actions, behind the label-consistency gate, with the publish
      `results/published_orb_phase2/` (`phase2_tables.py`);
    - `repair`, `dose`: the RQ3 repair and noise-injection experiments;
    - `dev`, `test`: development and registered test of NA-ORB
-     (log transform and damping, `NAORB` in the code), the model of the MTP 2 report;
+     (log transform and confidence-scaled oversampling, `NAORB` in the code), the model of the MTP 2 report;
    - `naorb_dose_tests.py`: NA-ORB and its two parts under the injected noise of `dose`;
    - `nsdev`: development of the noise-handling part on the tuning projects, against
      ORB with log inputs (`ORB_L`); the noise rates come from `noise_rates.py`;

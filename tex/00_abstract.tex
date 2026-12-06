@@ -24,15 +24,16 @@ this learner, ORB, weights defect labels by their number and not by
 their correctness, and for it the missed defects are the costly error:
 noise made mainly of missed defects reduces the MCC four to six times as
 fast as noise made mainly of false positives. A noise-aware version,
-NA-ORB, gives the learner log-transformed change metrics and lowers the
-training weight of labels that the model supports less than usual. In a
+NA-ORB, gives the learner log-transformed change metrics and scales down
+the oversampling of labels that the model supports less than usual. In a
 test whose hypotheses were fixed in advance, NA-ORB is better than ORB
 tuned to this data on SZZ labels in both MCC (0.087 against 0.028) and
 G-mean (0.479 against 0.419). Most of this gain comes from the log
-transform, which also helps on clean labels; the damping of the training
-weight adds a small gain (0.007 MCC) that is about twice as large on SZZ
-labels. Wrong SZZ labels cannot be recognised individually (AUC at most
-0.60), and the noise harms the learner mainly by adding variance.
+transform, which also helps on clean labels; this confidence-scaled
+oversampling adds a small gain (0.007 MCC) that is about twice as large
+on SZZ labels. Wrong SZZ labels cannot be recognised individually (AUC
+at most 0.60), and the noise harms the learner mainly by adding
+variance.
 
 \textbf{Keywords:} just-in-time software defect prediction, SZZ
 algorithm, label noise, verification latency, online learning, class
